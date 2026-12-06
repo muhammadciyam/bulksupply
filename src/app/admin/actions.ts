@@ -6,6 +6,7 @@ import bcrypt from "bcryptjs";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { saveUploadedImage, saveImageFile, saveImageFromUrl, removeUploadedImage } from "@/lib/image-upload";
+import { startVideoUpload, isOwnVideoUrl, removeVideo } from "@/lib/video-upload";
 import { isThemeColor } from "@/lib/theme";
 import { StockStatus, OrderStatus, Role, AccountStatus, Prisma } from "@prisma/client";
 import {
@@ -150,6 +151,89 @@ export async function addProductImagesToProduct(productId: string, formData: For
   return added;
 }
 
+const SKU_PATTERN = /^([A-Z]{2,4})-(\d+)$/;
+const SKU_STOP_WORDS = new Set(["and", "or", "the", "of", "others"]);
+
+// Two-letter prefix from a category name: initials of the first two words
+// ("Personal Care" -> PC, "Wipes & Diapers" -> WD), or for a single word its
+// first letter plus the next consonant ("Dairy" -> DR, "Tea" -> TE).
+function skuPrefixFromName(name: string): string {
+  const words = name
+    .toUpperCase()
+    .split(/[^A-Z]+/)
+    .filter((w) => w && !SKU_STOP_WORDS.has(w.toLowerCase()));
+  if (words.length >= 2) return words[0][0] + words[1][0];
+  const word = words[0] ?? "PR";
+  const consonant = word.slice(1).match(/[^AEIOU]/)?.[0];
+  return (word[0] + (consonant ?? word[1] ?? "X")).slice(0, 2);
+}
+
+// Next SKU for a category, matching the existing style (e.g. PC-005): reuse
+// the prefix the category's products already use, then take the next number
+// after the highest SKU with that prefix.
+async function generateSku(categoryId: string): Promise<string> {
+  const category = await prisma.category.findUnique({
+    where: { id: categoryId },
+    select: { name: true, products: { select: { sku: true } } },
+  });
+  const counts = new Map<string, number>();
+  for (const { sku } of category?.products ?? []) {
+    const prefix = sku.match(SKU_PATTERN)?.[1];
+    if (prefix) counts.set(prefix, (counts.get(prefix) ?? 0) + 1);
+  }
+  const prefix =
+    [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? skuPrefixFromName(category?.name ?? "");
+
+  const existing = await prisma.product.findMany({
+    where: { sku: { startsWith: `${prefix}-` } },
+    select: { sku: true },
+  });
+  const max = existing.reduce((m, { sku }) => {
+    const match = sku.match(SKU_PATTERN);
+    return match && match[1] === prefix ? Math.max(m, Number(match[2])) : m;
+  }, 0);
+  return `${prefix}-${String(max + 1).padStart(3, "0")}`;
+}
+
+// Step 1 of a product video upload: the browser asks for a signed URL, then
+// uploads the file straight to storage. The resulting public URL is sent back
+// in the product form's "videoUrl" field and saved on Save.
+export async function startProductVideoUpload(contentType: string) {
+  await requireCatalogManager();
+  return startVideoUpload(contentType);
+}
+
+// Reads the form's "videoUrl" field: empty means no video; anything else
+// must be a file in our own video folder.
+function readVideoUrl(formData: FormData): string | null {
+  const url = String(formData.get("videoUrl") ?? "").trim();
+  if (!url) return null;
+  if (!isOwnVideoUrl(url)) throw new Error("Invalid video");
+  return url;
+}
+
+// Saves the per-photo variant fields (name, price override, out of stock)
+// edited alongside each image tile in ProductForm.
+async function updateProductImageVariants(productId: string, formData: FormData) {
+  const ids = formData.getAll("imgId") as string[];
+  const labels = formData.getAll("imgLabel") as string[];
+  const prices = formData.getAll("imgPrice") as string[];
+  for (let i = 0; i < ids.length; i++) {
+    const id = ids[i];
+    if (!id) continue;
+    const priceRaw = prices[i]?.trim() ?? "";
+    const price = priceRaw ? Number(priceRaw) : null;
+    await prisma.productImage.updateMany({
+      where: { id, productId },
+      data: {
+        label: labels[i]?.trim() || null,
+        price: price != null && Number.isFinite(price) && price >= 0 ? price : null,
+        outOfStock: formData.get(`imgOutOfStock_${id}`) === "on",
+      },
+    });
+  }
+}
+
 export async function createProduct(formData: FormData) {
   await requireCatalogManager();
   const gstPercent = await getGstPercent();
@@ -165,8 +249,9 @@ export async function createProduct(formData: FormData) {
   const unitCostPrices = formData.getAll("unitCostPrice") as string[];
   const quantityOnHand = Number(formData.get("quantityOnHand") ?? 0);
   const lowStockThreshold = Number(formData.get("lowStockThreshold") ?? 10);
+  const videoUrl = readVideoUrl(formData);
 
-  if (!name || !sku || !categoryId) return;
+  if (!name || !categoryId) return;
 
   const units = unitLabels
     .map((label, i) => {
@@ -189,18 +274,31 @@ export async function createProduct(formData: FormData) {
     })
     .filter((u) => u.label && u.price >= 0);
 
-  const product = await prisma.product.create({
-    data: {
-      name,
-      sku,
-      slug: slugify(name) + "-" + sku.toLowerCase(),
-      categoryId,
-      description,
-      stockStatus,
-      units: { create: units },
-      inventory: { create: { quantityOnHand, lowStockThreshold } },
-    },
-  });
+  // Blank SKU = generate one. Retry if two products are created at the same
+  // moment and both pick the same next number (unique constraint on sku/slug).
+  let product;
+  for (let attempt = 0; ; attempt++) {
+    const finalSku = sku || (await generateSku(categoryId));
+    try {
+      product = await prisma.product.create({
+        data: {
+          name,
+          sku: finalSku,
+          slug: slugify(name) + "-" + finalSku.toLowerCase(),
+          categoryId,
+          description,
+          stockStatus,
+          videoUrl,
+          units: { create: units },
+          inventory: { create: { quantityOnHand, lowStockThreshold } },
+        },
+      });
+      break;
+    } catch (err) {
+      const duplicate = err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002";
+      if (!duplicate || sku || attempt >= 4) throw err;
+    }
+  }
 
   let imageError: string | null = null;
   try {
@@ -226,11 +324,19 @@ export async function updateProduct(productId: string, formData: FormData) {
   const categoryId = String(formData.get("categoryId") ?? "");
   const description = String(formData.get("description") ?? "").trim() || null;
   const stockStatus = String(formData.get("stockStatus") ?? "IN_STOCK") as StockStatus;
+  const videoUrl = readVideoUrl(formData);
 
+  const previous = await prisma.product.findUnique({ where: { id: productId }, select: { videoUrl: true } });
   await prisma.product.update({
     where: { id: productId },
-    data: { name, categoryId, description, stockStatus },
+    data: { name, categoryId, description, stockStatus, videoUrl },
   });
+  // Replaced or removed video: delete the old file so it doesn't linger.
+  if (previous?.videoUrl && previous.videoUrl !== videoUrl) {
+    await removeVideo(previous.videoUrl).catch(() => {});
+  }
+
+  await updateProductImageVariants(productId, formData);
 
   let imageError: string | null = null;
   try {
@@ -293,7 +399,8 @@ export async function updateProduct(productId: string, formData: FormData) {
 
 export async function deleteProduct(productId: string) {
   await requireCatalogManager();
-  await prisma.product.delete({ where: { id: productId } });
+  const deleted = await prisma.product.delete({ where: { id: productId } });
+  if (deleted.videoUrl) await removeVideo(deleted.videoUrl).catch(() => {});
   revalidatePath("/admin/products");
   revalidatePath("/admin/inventory");
   revalidatePath("/");

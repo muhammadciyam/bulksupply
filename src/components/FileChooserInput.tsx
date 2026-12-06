@@ -14,11 +14,12 @@ export const FileChooserInput = forwardRef<
     name?: string;
     accept?: string;
     multiple?: boolean;
+    disabled?: boolean;
     label?: string;
     onChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
     className?: string;
   }
->(function FileChooserInput({ name, accept, multiple, label, onChange, className }, ref) {
+>(function FileChooserInput({ name, accept, multiple, disabled, label, onChange, className }, ref) {
   const inputId = useId();
   const [fileLabel, setFileLabel] = useState("");
 
@@ -34,7 +35,9 @@ export const FileChooserInput = forwardRef<
     <div className={`flex items-center gap-2 flex-wrap ${className ?? ""}`}>
       <label
         htmlFor={inputId}
-        className="flex items-center gap-1.5 border border-gray-300 bg-white hover:bg-gray-50 text-gray-700 text-xs font-semibold px-3 py-1.5 rounded cursor-pointer shrink-0"
+        className={`flex items-center gap-1.5 border border-gray-300 bg-white hover:bg-gray-50 text-gray-700 text-xs font-semibold px-3 py-1.5 rounded shrink-0 ${
+          disabled ? "opacity-50 pointer-events-none" : "cursor-pointer"
+        }`}
       >
         <Upload size={13} />
         {label ?? (multiple ? "Choose Files" : "Choose File")}
@@ -46,6 +49,7 @@ export const FileChooserInput = forwardRef<
         name={name}
         accept={accept}
         multiple={multiple}
+        disabled={disabled}
         onChange={handleChange}
         className="sr-only"
       />

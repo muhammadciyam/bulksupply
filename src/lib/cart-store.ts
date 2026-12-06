@@ -9,15 +9,31 @@ export type CartLine = {
   packSize: string;
   price: number;
   quantity: number;
+  // The product photo the customer picked, when photos act as variants
+  // (each can have its own price / stock). Absent for plain products.
+  variantId?: string;
+  variantLabel?: string | null;
+  imageUrl?: string;
 };
+
+// Identifies a cart line: same product + unit + chosen photo.
+export type CartLineKey = Pick<CartLine, "productId" | "unitLabel" | "variantId">;
+
+export function isSameLine(a: CartLineKey, b: CartLineKey) {
+  return a.productId === b.productId && a.unitLabel === b.unitLabel && (a.variantId ?? null) === (b.variantId ?? null);
+}
+
+export function cartLineKey(l: CartLineKey) {
+  return `${l.productId}|${l.unitLabel}|${l.variantId ?? ""}`;
+}
 
 type CartState = {
   lines: CartLine[];
   activeAccountId: string | null;
   drawerOpen: boolean;
   addLine: (line: Omit<CartLine, "quantity">, qty?: number) => void;
-  removeLine: (productId: string, unitLabel: string) => void;
-  setQuantity: (productId: string, unitLabel: string, qty: number) => void;
+  removeLine: (key: CartLineKey) => void;
+  setQuantity: (key: CartLineKey, qty: number) => void;
   clear: () => void;
   setActiveAccount: (id: string | null) => void;
   openDrawer: () => void;
@@ -34,9 +50,7 @@ export const useCartStore = create<CartState>()(
       drawerOpen: false,
       addLine: (line, qty = 1) =>
         set((state) => {
-          const existing = state.lines.find(
-            (l) => l.productId === line.productId && l.unitLabel === line.unitLabel
-          );
+          const existing = state.lines.find((l) => isSameLine(l, line));
           if (existing) {
             return {
               lines: state.lines.map((l) =>
@@ -46,20 +60,14 @@ export const useCartStore = create<CartState>()(
           }
           return { lines: [...state.lines, { ...line, quantity: qty }] };
         }),
-      removeLine: (productId, unitLabel) =>
+      removeLine: (key) =>
         set((state) => ({
-          lines: state.lines.filter(
-            (l) => !(l.productId === productId && l.unitLabel === unitLabel)
-          ),
+          lines: state.lines.filter((l) => !isSameLine(l, key)),
         })),
-      setQuantity: (productId, unitLabel, qty) =>
+      setQuantity: (key, qty) =>
         set((state) => ({
           lines: state.lines
-            .map((l) =>
-              l.productId === productId && l.unitLabel === unitLabel
-                ? { ...l, quantity: qty }
-                : l
-            )
+            .map((l) => (isSameLine(l, key) ? { ...l, quantity: qty } : l))
             .filter((l) => l.quantity > 0),
         })),
       clear: () => set({ lines: [] }),

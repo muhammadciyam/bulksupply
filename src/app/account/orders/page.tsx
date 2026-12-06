@@ -36,6 +36,7 @@ export default async function OrdersPage() {
       id: it.id,
       name: it.product.name,
       sku: it.product.sku,
+      variantLabel: it.variantLabel,
       unitLabel: it.unitLabel,
       quantity: it.quantity,
       amount: it.amount,

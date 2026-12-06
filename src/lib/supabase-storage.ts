@@ -42,3 +42,12 @@ export function publicUrlToPath(bucket: string, url: string): string | null {
   if (idx === -1) return null;
   return url.slice(idx + marker.length);
 }
+
+// Creates a one-time URL the browser can upload a file to directly, so large
+// files (e.g. product videos) never pass through a Server Action, which caps
+// request bodies at 1MB. Valid for 2 hours.
+export async function createSignedUpload(bucket: string, path: string): Promise<string> {
+  const { data, error } = await supabase.storage.from(bucket).createSignedUploadUrl(path);
+  if (error || !data) throw new Error(`Could not start upload: ${error?.message ?? "unknown error"}`);
+  return data.signedUrl;
+}

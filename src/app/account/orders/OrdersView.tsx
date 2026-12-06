@@ -10,6 +10,7 @@ type OrderItem = {
   id: string;
   name: string;
   sku: string;
+  variantLabel: string | null;
   unitLabel: string;
   quantity: number;
   amount: number;
@@ -185,6 +186,7 @@ export function OrdersView({ orders }: { orders: Order[] }) {
                   <tr key={it.id} className="border-b border-gray-50">
                     <td className="py-2">
                       <p className="text-gray-800">{it.name}</p>
+                      {it.variantLabel && <p className="text-[11px] text-gray-500">{it.variantLabel}</p>}
                       <p className="text-[11px] text-gray-400">{it.sku}</p>
                     </td>
                     <td className="text-right">{it.quantity}</td>

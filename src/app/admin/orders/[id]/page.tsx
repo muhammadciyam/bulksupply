@@ -143,7 +143,22 @@ export default async function AdminOrderDetailPage({
           <tbody>
             {order.items.map((it) => (
               <tr key={it.id} className="border-b border-gray-50">
-                <td className="py-2 text-gray-800">{it.product.name}</td>
+                <td className="py-2 text-gray-800">
+                  <div className="flex items-center gap-2">
+                    {it.variantImageUrl && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={it.variantImageUrl}
+                        alt={it.variantLabel ?? "Chosen photo"}
+                        className="h-10 w-10 rounded object-cover border border-gray-200 shrink-0"
+                      />
+                    )}
+                    <div>
+                      <p>{it.product.name}</p>
+                      {it.variantLabel && <p className="text-xs text-gray-500">{it.variantLabel}</p>}
+                    </div>
+                  </div>
+                </td>
                 <td className="py-2 text-right">{it.quantity}</td>
                 <td className="py-2 text-right">{it.unitLabel}</td>
                 <td className="py-2 text-right">{formatMVR(it.amount)}</td>

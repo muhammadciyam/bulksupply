@@ -68,7 +68,14 @@ export default async function Home({
                       name: p.name,
                       sku: p.sku,
                       stockStatus: p.stockStatus,
-                      images: p.images.map((img) => img.imageUrl),
+                      images: p.images.map((img) => ({
+                        id: img.id,
+                        url: img.imageUrl,
+                        label: img.label,
+                        price: img.price,
+                        outOfStock: img.outOfStock,
+                      })),
+                      videoUrl: p.videoUrl,
                       units: p.units,
                     }}
                   />

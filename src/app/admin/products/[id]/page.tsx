@@ -55,7 +55,14 @@ export default async function EditProductPage({
           categoryId: product.categoryId,
           description: product.description ?? "",
           stockStatus: product.stockStatus,
-          images: product.images.map((img) => ({ id: img.id, imageUrl: img.imageUrl })),
+          videoUrl: product.videoUrl,
+          images: product.images.map((img) => ({
+            id: img.id,
+            imageUrl: img.imageUrl,
+            label: img.label,
+            price: img.price,
+            outOfStock: img.outOfStock,
+          })),
           units: product.units.map((u) => ({
             id: u.id,
             label: u.label,

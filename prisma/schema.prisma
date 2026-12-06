@@ -101,6 +101,7 @@ model Product {
   categoryId  String
   category    Category    @relation(fields: [categoryId], references: [id])
   stockStatus StockStatus @default(IN_STOCK)
+  videoUrl    String? // short (≤10s) product video, uploaded straight from the browser to Supabase Storage
   createdAt   DateTime    @default(now())
 
   units               ProductUnit[]
@@ -114,9 +115,13 @@ model ProductImage {
   id        String   @id @default(cuid())
   productId String
   product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
-  imageUrl  String
-  sortOrder Int      @default(0)
-  createdAt DateTime @default(now())
+  imageUrl   String
+  sortOrder  Int      @default(0)
+  // Each photo can act as its own variant (e.g. a flavour or colour):
+  label      String? // optional name shown to customers, e.g. "Strawberry"
+  price      Float? // when set, overrides the selected unit's price while this photo is chosen
+  outOfStock Boolean  @default(false)
+  createdAt  DateTime @default(now())
 
   @@index([productId])
 }
@@ -192,6 +197,10 @@ model OrderItem {
   quantity  Int
   unitPrice Float
   amount    Float
+  // The photo/variant the customer picked, copied at order time so it
+  // survives later edits or deletion of the ProductImage.
+  variantLabel    String?
+  variantImageUrl String?
 }
 
 model Invoice {

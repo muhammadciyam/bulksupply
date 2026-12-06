@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { X, ShoppingCart, Minus, Plus, Trash2, Package } from "lucide-react";
-import { useCartStore } from "@/lib/cart-store";
+import Image from "next/image";
+import { useCartStore, cartLineKey } from "@/lib/cart-store";
 import { formatMVR } from "@/lib/format";
 import { AuthModal } from "./AuthModal";
 
@@ -24,6 +25,7 @@ export function CartDrawer() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [authOpen, setAuthOpen] = useState(false);
   const [placing, setPlacing] = useState(false);
+  const [checkoutError, setCheckoutError] = useState("");
 
   const totalItems = lines.reduce((sum, l) => sum + l.quantity, 0);
   const totalAmount = lines.reduce((sum, l) => sum + l.quantity * l.price, 0);
@@ -64,6 +66,7 @@ export function CartDrawer() {
       return;
     }
     setPlacing(true);
+    setCheckoutError("");
     const res = await fetch("/api/checkout", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -74,6 +77,9 @@ export function CartDrawer() {
       clear();
       closeDrawer();
       router.push("/account/orders");
+    } else {
+      const data = await res.json().catch(() => null);
+      setCheckoutError(data?.error ?? "Could not place the order");
     }
   }
 
@@ -111,26 +117,31 @@ export function CartDrawer() {
           ) : (
             <div className="divide-y divide-gray-100">
               {lines.map((l) => (
-                <div key={l.productId + l.unitLabel} className="flex items-start gap-3 px-5 py-4">
-                  <div className="h-12 w-12 rounded bg-gray-50 border border-gray-100 flex items-center justify-center shrink-0">
-                    <Package size={20} className="text-gray-300" />
+                <div key={cartLineKey(l)} className="flex items-start gap-3 px-5 py-4">
+                  <div className="relative h-12 w-12 rounded bg-gray-50 border border-gray-100 flex items-center justify-center shrink-0 overflow-hidden">
+                    {l.imageUrl ? (
+                      <Image src={l.imageUrl} alt="" fill sizes="48px" className="object-cover" />
+                    ) : (
+                      <Package size={20} className="text-gray-300" />
+                    )}
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-gray-800 truncate">{l.name}</p>
                     <p className="text-xs text-gray-400">
+                      {l.variantLabel ? `${l.variantLabel} · ` : ""}
                       {l.unitLabel} · {l.packSize}
                     </p>
                     <div className="flex items-center justify-between mt-2">
                       <div className="flex items-center border border-gray-200 rounded-md">
                         <button
-                          onClick={() => setQuantity(l.productId, l.unitLabel, l.quantity - 1)}
+                          onClick={() => setQuantity(l, l.quantity - 1)}
                           className="p-1 text-gray-500 hover:text-brand-green"
                         >
                           <Minus size={12} />
                         </button>
                         <span className="w-6 text-center text-xs">{l.quantity}</span>
                         <button
-                          onClick={() => setQuantity(l.productId, l.unitLabel, l.quantity + 1)}
+                          onClick={() => setQuantity(l, l.quantity + 1)}
                           className="p-1 text-gray-500 hover:text-brand-green"
                         >
                           <Plus size={12} />
@@ -142,7 +153,7 @@ export function CartDrawer() {
                     </div>
                   </div>
                   <button
-                    onClick={() => removeLine(l.productId, l.unitLabel)}
+                    onClick={() => removeLine(l)}
                     className="text-gray-300 hover:text-brand-red shrink-0"
                   >
                     <Trash2 size={15} />
@@ -166,6 +177,7 @@ export function CartDrawer() {
             >
               {placing ? "Placing order..." : "Checkout"}
             </button>
+            {checkoutError && <p className="text-xs text-brand-red text-center">{checkoutError}</p>}
           </div>
         )}
       </div>

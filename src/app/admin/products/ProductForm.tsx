@@ -1,8 +1,8 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { Plus, Trash2, X, Image as ImageIcon, Info, Tag, Boxes } from "lucide-react";
-import { removeProductImage, addProductImagesToProduct } from "../actions";
+import { Plus, Trash2, X, Image as ImageIcon, Info, Tag, Boxes, Video } from "lucide-react";
+import { removeProductImage, addProductImagesToProduct, startProductVideoUpload } from "../actions";
 import { isNextNavigationSignal } from "@/lib/is-redirect-error";
 import { SubmitButton } from "@/components/SubmitButton";
 import { FileChooserInput } from "@/components/FileChooserInput";
@@ -44,7 +44,13 @@ function calcIncGst(exGst: string, gstPercent: number): string {
   return (ex * (1 + gstPercent / 100)).toFixed(2);
 }
 
-type ImageRow = { id: string; imageUrl: string };
+type ImageRow = {
+  id: string;
+  imageUrl: string;
+  label?: string | null;
+  price?: number | null;
+  outOfStock?: boolean;
+};
 type PendingImage = { tempId: string; previewUrl: string };
 
 type Props = {
@@ -63,6 +69,7 @@ type Props = {
     quantityOnHand?: number;
     lowStockThreshold?: number;
     images?: ImageRow[];
+    videoUrl?: string | null;
   };
   showInventoryFields?: boolean;
   showSku?: boolean;
@@ -154,24 +161,53 @@ function ProductImages({ initialImages, productId }: { initialImages: ImageRow[]
         <h3 className="text-sm font-semibold">Product Images</h3>
       </div>
       {images.length > 0 || pendingImages.length > 0 ? (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-3">
           {images.map((img) => (
-            <div key={img.id} className="relative h-20 w-20 rounded-md overflow-hidden border border-gray-200 shrink-0">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={img.imageUrl} alt="" className="h-full w-full object-cover" />
-              <button
-                type="button"
-                onClick={() => handleRemove(img.id)}
-                disabled={busy}
-                aria-label="Remove image"
-                className="absolute top-0.5 right-0.5 h-5 w-5 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-brand-red disabled:opacity-50"
-              >
-                <X size={11} />
-              </button>
+            <div key={img.id} className="w-36 shrink-0 space-y-1.5">
+              <input type="hidden" name="imgId" value={img.id} />
+              <div className="relative h-36 w-36 rounded-md overflow-hidden border border-gray-200">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={img.imageUrl} alt="" className="h-full w-full object-cover" />
+                <button
+                  type="button"
+                  onClick={() => handleRemove(img.id)}
+                  disabled={busy}
+                  aria-label="Remove image"
+                  className="absolute top-1 right-1 h-6 w-6 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-brand-red disabled:opacity-50"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+              <input
+                name="imgLabel"
+                defaultValue={img.label ?? ""}
+                placeholder="Name (optional)"
+                aria-label="Photo name"
+                className="w-full border border-gray-300 rounded px-2 py-1 bg-gray-50 text-xs"
+              />
+              <input
+                name="imgPrice"
+                type="number"
+                step="0.01"
+                min={0}
+                defaultValue={img.price ?? ""}
+                placeholder="Own price (optional)"
+                aria-label="Photo price"
+                className="w-full border border-gray-300 rounded px-2 py-1 bg-gray-50 text-xs"
+              />
+              <label className="flex items-center gap-1.5 text-xs text-gray-600">
+                <input
+                  type="checkbox"
+                  name={`imgOutOfStock_${img.id}`}
+                  defaultChecked={img.outOfStock ?? false}
+                  className="h-3.5 w-3.5 accent-brand-red"
+                />
+                Out of stock
+              </label>
             </div>
           ))}
           {pendingImages.map((p) => (
-            <div key={p.tempId} className="relative h-20 w-20 rounded-md overflow-hidden border border-gray-200 shrink-0">
+            <div key={p.tempId} className="relative h-36 w-36 rounded-md overflow-hidden border border-gray-200 shrink-0">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={p.previewUrl} alt="" className="h-full w-full object-cover opacity-50" />
               <div className="absolute inset-0 flex items-center justify-center bg-black/10">
@@ -184,6 +220,11 @@ function ProductImages({ initialImages, productId }: { initialImages: ImageRow[]
         <p className="text-xs text-gray-400">No images yet.</p>
       )}
       {error && <p className="text-xs text-brand-red">{error}</p>}
+      <p className="text-[11px] text-gray-400">
+        {productId
+          ? "Each photo can have its own name and price (leave price blank to use the unit price) and be marked out of stock. Click Save to apply."
+          : "After saving, you can give each photo its own name and price, or mark it out of stock."}
+      </p>
 
       <div className="space-y-2 pt-1">
         <div>
@@ -229,6 +270,109 @@ function ProductImages({ initialImages, productId }: { initialImages: ImageRow[]
               Save
             </SubmitButton>
           </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const VIDEO_MAX_SECONDS = 10;
+const VIDEO_MAX_BYTES = 50 * 1024 * 1024;
+const VIDEO_ACCEPT = "video/mp4,video/webm,video/quicktime";
+
+// Reads a local video file's duration in the browser before uploading.
+function readVideoDuration(file: File): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const video = document.createElement("video");
+    video.preload = "metadata";
+    video.onloadedmetadata = () => {
+      URL.revokeObjectURL(url);
+      resolve(video.duration);
+    };
+    video.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Could not read that video file"));
+    };
+    video.src = url;
+  });
+}
+
+// One short product video. The file goes straight from the browser to
+// storage via a signed URL (Server Actions cap uploads at 1MB); the hidden
+// "videoUrl" input then carries the result into the form's Save.
+function ProductVideo({ initialUrl }: { initialUrl: string | null }) {
+  const [videoUrl, setVideoUrl] = useState(initialUrl ?? "");
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState("");
+  const [chooserKey, setChooserKey] = useState(0);
+
+  async function handleFile(file: File | undefined) {
+    setError("");
+    if (!file) return;
+    try {
+      if (!VIDEO_ACCEPT.split(",").includes(file.type)) {
+        throw new Error("Only MP4, WEBM, or MOV videos are allowed");
+      }
+      if (file.size > VIDEO_MAX_BYTES) throw new Error("Video must be 50MB or smaller");
+      const duration = await readVideoDuration(file);
+      // Small tolerance: phone clips "10 seconds" long often report 10.0x s.
+      if (!(duration <= VIDEO_MAX_SECONDS + 0.5)) {
+        throw new Error(`Video must be ${VIDEO_MAX_SECONDS} seconds or shorter (this one is ${Math.round(duration)}s)`);
+      }
+
+      setUploading(true);
+      const { signedUrl, publicUrl } = await startProductVideoUpload(file.type);
+      const body = new FormData();
+      body.append("cacheControl", "3600");
+      body.append("", file);
+      const res = await fetch(signedUrl, { method: "PUT", body, headers: { "x-upsert": "false" } });
+      if (!res.ok) throw new Error("Video upload failed");
+      setVideoUrl(publicUrl);
+    } catch (err) {
+      if (isNextNavigationSignal(err)) throw err;
+      setError(err instanceof Error ? err.message : "Video upload failed");
+    } finally {
+      setUploading(false);
+      setChooserKey((k) => k + 1);
+    }
+  }
+
+  return (
+    <div className="bg-white border border-gray-200 rounded-lg p-6 space-y-3">
+      <div className="flex items-center gap-2 text-brand-navy">
+        <Video size={16} />
+        <h3 className="text-sm font-semibold">Product Video</h3>
+      </div>
+      <input type="hidden" name="videoUrl" value={videoUrl} />
+      {videoUrl ? (
+        <div className="flex items-start gap-3">
+          <video src={videoUrl} controls muted playsInline className="h-40 rounded-md border border-gray-200 bg-black" />
+          <button
+            type="button"
+            onClick={() => setVideoUrl("")}
+            className="flex items-center gap-1 text-xs font-semibold text-gray-500 hover:text-brand-red"
+          >
+            <Trash2 size={14} /> Remove
+          </button>
+        </div>
+      ) : (
+        <p className="text-xs text-gray-400">No video yet.</p>
+      )}
+      {error && <p className="text-xs text-brand-red">{error}</p>}
+      <div>
+        <label className="block text-xs font-medium text-gray-700 mb-1">
+          {videoUrl ? "Replace video" : "Add a video"} (up to {VIDEO_MAX_SECONDS} seconds, MP4/WEBM/MOV)
+        </label>
+        <FileChooserInput
+          key={chooserKey}
+          accept={VIDEO_ACCEPT}
+          disabled={uploading}
+          onChange={(e) => handleFile(e.target.files?.[0])}
+        />
+        {uploading && <p className="text-[11px] text-gray-500 mt-1">Uploading video...</p>}
+        {!uploading && videoUrl !== (initialUrl ?? "") && (
+          <p className="text-[11px] text-gray-400 mt-1">Click Save to apply the video change.</p>
         )}
       </div>
     </div>
@@ -297,8 +441,9 @@ export function ProductForm({
   }
 
   return (
-    <form action={action} className="space-y-6 max-w-4xl" encType="multipart/form-data">
+    <form action={action} className="space-y-6 max-w-4xl">
       <ProductImages initialImages={initial?.images ?? []} productId={productId} />
+      <ProductVideo initialUrl={initial?.videoUrl ?? null} />
 
       <div className="bg-white border border-gray-200 rounded-lg p-6 space-y-4">
         <div className="flex items-center gap-2 text-brand-navy">
@@ -313,7 +458,13 @@ export function ProductForm({
           {showSku && (
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">SKU</label>
-              <input name="sku" defaultValue={initial?.sku} required className={inputClass} />
+              <input
+                name="sku"
+                defaultValue={initial?.sku}
+                placeholder="Auto-generated (e.g. PC-005)"
+                className={inputClass}
+              />
+              <p className="text-[11px] text-gray-400 mt-1">Leave blank to generate one from the category.</p>
             </div>
           )}
           <div>

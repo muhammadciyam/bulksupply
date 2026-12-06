@@ -3,10 +3,11 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
+import Image from "next/image";
 import { Trash2, Minus, Plus } from "lucide-react";
 import { Header } from "@/components/Header";
 import { AuthModal } from "@/components/AuthModal";
-import { useCartStore } from "@/lib/cart-store";
+import { useCartStore, cartLineKey } from "@/lib/cart-store";
 import { formatMVR } from "@/lib/format";
 
 export default function CartPage() {
@@ -20,6 +21,7 @@ export default function CartPage() {
   const [authOpen, setAuthOpen] = useState(false);
   const [placing, setPlacing] = useState(false);
   const [placed, setPlaced] = useState<string | null>(null);
+  const [checkoutError, setCheckoutError] = useState("");
 
   const total = lines.reduce((sum, l) => sum + l.price * l.quantity, 0);
 
@@ -34,6 +36,7 @@ export default function CartPage() {
       return;
     }
     setPlacing(true);
+    setCheckoutError("");
     const res = await fetch("/api/checkout", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -45,6 +48,8 @@ export default function CartPage() {
       clear();
       setPlaced(data.orderNumber);
       setTimeout(() => router.push("/account/orders"), 1500);
+    } else {
+      setCheckoutError(data?.error ?? "Could not place the order");
     }
   }
 
@@ -66,23 +71,29 @@ export default function CartPage() {
         ) : (
           <div className="bg-white border border-gray-200 rounded-lg divide-y divide-gray-100">
             {lines.map((l) => (
-              <div key={l.productId + l.unitLabel} className="flex items-center gap-4 p-4">
+              <div key={cartLineKey(l)} className="flex items-center gap-4 p-4">
+                {l.imageUrl && (
+                  <div className="relative h-12 w-12 rounded border border-gray-100 overflow-hidden shrink-0">
+                    <Image src={l.imageUrl} alt="" fill sizes="48px" className="object-cover" />
+                  </div>
+                )}
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-gray-800 truncate">{l.name}</p>
                   <p className="text-xs text-gray-400">
-                    {l.sku} · {l.unitLabel} · {l.packSize}
+                    {l.sku} · {l.variantLabel ? `${l.variantLabel} · ` : ""}
+                    {l.unitLabel} · {l.packSize}
                   </p>
                 </div>
                 <div className="flex items-center border border-gray-200 rounded-md">
                   <button
-                    onClick={() => setQuantity(l.productId, l.unitLabel, l.quantity - 1)}
+                    onClick={() => setQuantity(l, l.quantity - 1)}
                     className="p-1.5 text-gray-500 hover:text-brand-green"
                   >
                     <Minus size={14} />
                   </button>
                   <span className="w-8 text-center text-sm">{l.quantity}</span>
                   <button
-                    onClick={() => setQuantity(l.productId, l.unitLabel, l.quantity + 1)}
+                    onClick={() => setQuantity(l, l.quantity + 1)}
                     className="p-1.5 text-gray-500 hover:text-brand-green"
                   >
                     <Plus size={14} />
@@ -92,7 +103,7 @@ export default function CartPage() {
                   MVR {formatMVR(l.price * l.quantity)}
                 </p>
                 <button
-                  onClick={() => removeLine(l.productId, l.unitLabel)}
+                  onClick={() => removeLine(l)}
                   className="text-gray-300 hover:text-brand-red"
                 >
                   <Trash2 size={16} />
@@ -111,6 +122,7 @@ export default function CartPage() {
               >
                 {placing ? "Placing order..." : "Place Order"}
               </button>
+              {checkoutError && <p className="text-xs text-brand-red text-center mt-2">{checkoutError}</p>}
             </div>
           </div>
         )}

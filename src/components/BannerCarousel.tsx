@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { BANNER_SLIDES } from "@/lib/banners";
 
 // Each tile plays its own distinct animation while it's the active slide.
@@ -39,8 +40,10 @@ function BannerTile({
   const image = images.length ? images[imgIndex % images.length] : slide.defaultImage;
 
   return (
-    <div
-      className={`relative h-48 md:h-44 rounded-lg overflow-hidden text-white p-4 flex flex-col justify-end transition-transform ${mobileVisibility} ${
+    <Link
+      href={`/?category=${slide.categorySlug}`}
+      aria-label={`Shop ${slide.title}`}
+      className={`group relative h-48 md:h-44 rounded-lg overflow-hidden text-white p-4 flex flex-col justify-end transition-transform hover:-translate-y-0.5 ${mobileVisibility} ${
         image ? "bg-gray-800" : `bg-gradient-to-br ${slide.from} ${slide.to}`
       } ${active ? `ring-2 ring-brand-green ${animation}` : ""}`}
     >
@@ -51,7 +54,7 @@ function BannerTile({
             src={image}
             alt=""
             fill
-            className="object-cover banner-anim-fade"
+            className="object-cover banner-anim-fade transition-transform duration-500 group-hover:scale-105"
             sizes="(max-width: 768px) 100vw, 25vw"
             unoptimized={image.endsWith(".svg")}
           />
@@ -60,7 +63,10 @@ function BannerTile({
       )}
       <p className="relative text-sm md:text-base font-bold leading-tight">{slide.title}</p>
       <p className="relative text-xs md:text-sm opacity-90 leading-tight">{slide.subtitle}</p>
-    </div>
+      <span className="relative mt-2 inline-flex w-fit items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-semibold backdrop-blur-sm transition-colors group-hover:bg-white group-hover:text-gray-900">
+        Shop now <ArrowRight size={12} />
+      </span>
+    </Link>
   );
 }
 

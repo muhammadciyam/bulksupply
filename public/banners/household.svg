@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2dd4bf"/>
+      <stop offset="1" stop-color="#115e59"/>
+    </linearGradient>
+    <linearGradient id="jug" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#2563eb"/>
+      <stop offset="0.5" stop-color="#60a5fa"/>
+      <stop offset="1" stop-color="#1e40af"/>
+    </linearGradient>
+    <linearGradient id="spray" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#9333ea"/>
+      <stop offset="0.5" stop-color="#c084fc"/>
+      <stop offset="1" stop-color="#6b21a8"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="400" fill="url(#bg)"/>
+  <circle cx="700" cy="60" r="150" fill="#ffffff" opacity="0.08"/>
+
+  <!-- bubbles -->
+  <g fill="#ffffff" opacity="0.35">
+    <circle cx="110" cy="70" r="26"/><circle cx="170" cy="120" r="14"/><circle cx="240" cy="60" r="18"/>
+    <circle cx="520" cy="60" r="12"/><circle cx="560" cy="100" r="8"/>
+  </g>
+  <g fill="none" stroke="#ffffff" stroke-width="2" opacity="0.6">
+    <circle cx="110" cy="70" r="26"/><circle cx="240" cy="60" r="18"/>
+  </g>
+
+  <!-- detergent jug -->
+  <g transform="translate(320 130)">
+    <rect x="70" y="0" width="34" height="24" rx="4" fill="#facc15"/>
+    <path d="M10 30 h140 q14 0 14 14 v134 q0 12 -12 12 h-140 q-12 0 -12 -12 v-134 q0 -14 10 -14 Z" fill="url(#jug)"/>
+    <path d="M118 40 h22 v50 h-22" stroke="#1e3a8a" stroke-width="8" fill="none"/>
+    <rect x="14" y="90" width="110" height="60" rx="6" fill="#ffffff" opacity="0.92"/>
+    <text x="69" y="128" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="900" fill="#1d4ed8">CLEAN</text>
+  </g>
+
+  <!-- spray bottle -->
+  <g transform="translate(510 120)">
+    <path d="M10 0 h50 l10 14 h-20 v20 h-30 Z" fill="#f1f5f9"/>
+    <rect x="20" y="34" width="34" height="20" fill="#e2e8f0"/>
+    <path d="M14 54 h46 l10 30 v116 q0 10 -10 10 h-46 q-10 0 -10 -10 v-116 Z" fill="url(#spray)"/>
+    <rect x="12" y="110" width="50" height="40" rx="4" fill="#ffffff" opacity="0.9"/>
+    <g fill="#e0f2fe" opacity="0.9"><circle cx="-14" cy="6" r="4"/><circle cx="-26" cy="0" r="3"/><circle cx="-24" cy="14" r="3"/></g>
+  </g>
+
+  <!-- bucket -->
+  <g transform="translate(610 210)">
+    <path d="M20 10 q60 -70 120 0" stroke="#334155" stroke-width="5" fill="none"/>
+    <path d="M0 10 h160 l-16 110 q-2 10 -12 10 h-104 q-10 0 -12 -10 Z" fill="#f97316"/>
+    <rect x="0" y="6" width="160" height="12" rx="4" fill="#ea580c"/>
+    <g fill="#ffffff" opacity="0.9"><circle cx="40" cy="4" r="12"/><circle cx="62" cy="-2" r="14"/><circle cx="86" cy="4" r="11"/></g>
+  </g>
+
+  <!-- sparkles -->
+  <g fill="#f0fdfa">
+    <path d="M470 150 l5 14 l14 5 l-14 5 l-5 14 l-5 -14 l-14 -5 l14 -5 Z"/>
+    <path d="M760 160 l4 12 l12 4 l-12 4 l-4 12 l-4 -12 l-12 -4 l12 -4 Z"/>
+  </g>
+
+  <!-- shelf -->
+  <rect x="280" y="340" width="540" height="16" rx="4" fill="#134e4a"/>
+  <rect x="280" y="340" width="540" height="5" fill="#5eead4" opacity="0.5"/>
+</svg>

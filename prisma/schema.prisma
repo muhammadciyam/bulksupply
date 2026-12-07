@@ -61,6 +61,9 @@ model User {
   passwordHash String
   role         Role     @default(CUSTOMER)
   isActive     Boolean  @default(true)
+  // Created by checkout for someone who ordered without an account. Can't log
+  // in; registering later with the same phone or email turns it into a real account.
+  isGuest      Boolean  @default(false)
   createdAt    DateTime @default(now())
 
   accounts       BusinessAccount[]
@@ -177,6 +180,13 @@ model Order {
   assignedToId      String?
   assignedTo        User?       @relation("DeliveryAssignments", fields: [assignedToId], references: [id], onDelete: SetNull)
   paymentDeadline   DateTime?
+  // Contact details given at checkout (guests and logged-in customers alike).
+  contactName       String?
+  contactPhone      String?
+  contactEmail      String?
+  // Secret for the public /track/<orderNumber>?t=<token> page, so a customer
+  // without an account can follow the order and upload a payment slip.
+  trackingToken     String?     @unique
   createdAt         DateTime    @default(now())
   updatedAt         DateTime    @updatedAt
 
@@ -269,6 +279,10 @@ model AppSettings {
   businessPhone       String?
   businessEmail       String?
   businessGstNo       String? // the shop's own GST/tax registration number, shown on outgoing customer invoices
+  // Where customers send bank transfers; shown at checkout and on order tracking.
+  bankName            String?
+  bankAccountName     String?
+  bankAccountNumber   String?
 }
 
 model BannerImage {

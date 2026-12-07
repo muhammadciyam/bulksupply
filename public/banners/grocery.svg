@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#34d399"/>
+      <stop offset="1" stop-color="#065f46"/>
+    </linearGradient>
+    <linearGradient id="oil" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ca8a04"/>
+      <stop offset="0.45" stop-color="#fde047"/>
+      <stop offset="1" stop-color="#a16207"/>
+    </linearGradient>
+    <linearGradient id="basket" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d97706"/>
+      <stop offset="1" stop-color="#92400e"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="400" fill="url(#bg)"/>
+  <circle cx="690" cy="70" r="160" fill="#ffffff" opacity="0.08"/>
+  <circle cx="90" cy="50" r="90" fill="#ffffff" opacity="0.06"/>
+
+  <!-- leaves -->
+  <g fill="#bbf7d0" opacity="0.7">
+    <path d="M110 70 q40 -30 70 0 q-35 30 -70 0 Z"/>
+    <path d="M200 140 q30 -24 54 0 q-27 24 -54 0 Z"/>
+  </g>
+
+  <!-- rice sack -->
+  <g transform="translate(300 150)">
+    <path d="M10 20 q0 -20 30 -20 h60 q30 0 30 20 l12 160 q0 20 -24 20 h-96 q-24 0 -24 -20 Z" fill="#f5f5f4"/>
+    <path d="M30 0 q40 -16 80 0" stroke="#a8a29e" stroke-width="5" fill="none"/>
+    <rect x="14" y="70" width="124" height="56" fill="#16a34a"/>
+    <text x="76" y="107" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="900" fill="#ffffff">RICE</text>
+    <text x="76" y="160" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" fill="#78716c">25 KG</text>
+  </g>
+
+  <!-- oil bottle -->
+  <g transform="translate(470 110)">
+    <rect x="22" y="0" width="26" height="22" rx="3" fill="#dc2626"/>
+    <path d="M18 22 h34 l14 40 v170 q0 10 -10 10 h-62 q-10 0 -10 -10 v-170 Z" fill="url(#oil)"/>
+    <rect x="-4" y="110" width="74" height="54" fill="#ffffff" opacity="0.92"/>
+    <text x="33" y="144" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="900" fill="#a16207">OIL</text>
+  </g>
+
+  <!-- basket with produce -->
+  <g transform="translate(570 190)">
+    <circle cx="55" cy="22" r="30" fill="#ef4444"/>
+    <path d="M55 -8 q6 -14 18 -16" stroke="#166534" stroke-width="5" fill="none"/>
+    <circle cx="115" cy="28" r="28" fill="#f97316"/>
+    <circle cx="170" cy="22" r="30" fill="#84cc16"/>
+    <path d="M150 -4 q14 -22 34 -10" stroke="#166534" stroke-width="5" fill="none"/>
+    <path d="M0 40 h220 l-22 120 q-3 12 -16 12 h-144 q-13 0 -16 -12 Z" fill="url(#basket)"/>
+    <g stroke="#fbbf24" stroke-width="4" opacity="0.6">
+      <line x1="20" y1="80" x2="200" y2="80"/>
+      <line x1="28" y1="120" x2="192" y2="120"/>
+    </g>
+    <path d="M30 40 q80 -110 160 0" stroke="#92400e" stroke-width="8" fill="none"/>
+  </g>
+
+  <!-- shelf -->
+  <rect x="280" y="360" width="540" height="16" rx="4" fill="#064e3b"/>
+  <rect x="280" y="360" width="540" height="5" fill="#6ee7b7" opacity="0.5"/>
+</svg>

@@ -1,8 +1,8 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { Trash2, UserPlus, RotateCcw } from "lucide-react";
-import { createStaffUser, deactivateStaffUser, reactivateStaffUser } from "../actions";
+import { Trash2, UserPlus, RotateCcw, UserX, ShieldCheck } from "lucide-react";
+import { createStaffUser, deactivateStaffUser, reactivateStaffUser, deleteStaffUser } from "../actions";
 import { ROLE_LABELS, type StaffRole } from "@/lib/roles";
 import { isNextNavigationSignal } from "@/lib/is-redirect-error";
 
@@ -14,6 +14,7 @@ type StaffMember = {
   role: StaffRole;
   roleLabel: string;
   isActive: boolean;
+  isSuper?: boolean;
 };
 
 const ROLE_BADGE: Record<StaffRole, string> = {
@@ -25,9 +26,11 @@ const ROLE_BADGE: Record<StaffRole, string> = {
 export function StaffManager({
   staff,
   currentUserId,
+  viewerIsSuper,
 }: {
   staff: StaffMember[];
   currentUserId: string;
+  viewerIsSuper: boolean;
 }) {
   const [members, setMembers] = useState(staff);
   const [pending, startTransition] = useTransition();
@@ -76,6 +79,34 @@ export function StaffManager({
       }
     });
   }
+
+  function handleDelete(m: StaffMember) {
+    if (
+      !confirm(
+        `Permanently delete ${m.name} (${m.email})?
+
+They will be signed out and can't log in again. Deliveries assigned to them become unassigned. This can't be undone.`,
+      )
+    )
+      return;
+    setError("");
+    const before = members;
+    setMembers((prev) => prev.filter((x) => x.id !== m.id));
+    startTransition(async () => {
+      try {
+        await deleteStaffUser(m.id);
+      } catch (e) {
+        if (isNextNavigationSignal(e)) throw e;
+        setMembers(before);
+        setError(e instanceof Error ? e.message : "Could not delete that member");
+      }
+    });
+  }
+
+  // Mirrors the server rules in assertCanManageStaff (actions.ts).
+  const canDeactivate = (m: StaffMember) =>
+    m.id !== currentUserId && !m.isSuper && !m.id.startsWith("temp-") && (m.role !== "ADMIN" || viewerIsSuper);
+  const canDelete = (m: StaffMember) => viewerIsSuper && m.id !== currentUserId && !m.isSuper && !m.id.startsWith("temp-");
 
   function handleReactivate(id: string) {
     setError("");
@@ -126,6 +157,14 @@ export function StaffManager({
                     <span className={`whitespace-nowrap text-[10px] font-bold px-2 py-1 rounded ${ROLE_BADGE[m.role]}`}>
                       {m.roleLabel}
                     </span>
+                    {m.isSuper && (
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] font-bold px-2 py-1 rounded bg-amber-400 text-green-950">
+                        <ShieldCheck size={11} /> Super Admin
+                      </span>
+                    )}
+                    {m.id === currentUserId && (
+                      <span className="text-[10px] font-bold px-2 py-1 rounded bg-gray-100 text-gray-500">You</span>
+                    )}
                     {!m.isActive && (
                       <span className="text-[10px] font-bold px-2 py-1 rounded bg-gray-100 text-gray-500">
                         Inactive
@@ -134,28 +173,41 @@ export function StaffManager({
                   </div>
                 </td>
                 <td className="px-3 py-3 text-right sm:px-4">
-                  {m.id !== currentUserId &&
-                    (m.isActive ? (
+                  <div className="flex justify-end gap-1">
+                    {canDeactivate(m) &&
+                      (m.isActive ? (
+                        <button
+                          onClick={() => handleDeactivate(m.id)}
+                          disabled={pending}
+                          className="rounded-lg p-2 text-gray-400 hover:bg-amber-50 hover:text-amber-600"
+                          title="Deactivate (can be undone)"
+                          aria-label={`Deactivate ${m.name}`}
+                        >
+                          <UserX size={16} />
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => handleReactivate(m.id)}
+                          disabled={pending}
+                          className="rounded-lg p-2 text-gray-400 hover:bg-green-50 hover:text-brand-green"
+                          title="Reactivate"
+                          aria-label={`Reactivate ${m.name}`}
+                        >
+                          <RotateCcw size={16} />
+                        </button>
+                      ))}
+                    {canDelete(m) && (
                       <button
-                        onClick={() => handleDeactivate(m.id)}
+                        onClick={() => handleDelete(m)}
                         disabled={pending}
                         className="rounded-lg p-2 text-gray-300 hover:bg-red-50 hover:text-brand-red"
-                        title="Deactivate"
-                        aria-label={`Deactivate ${m.name}`}
+                        title="Delete permanently"
+                        aria-label={`Delete ${m.name}`}
                       >
                         <Trash2 size={16} />
                       </button>
-                    ) : (
-                      <button
-                        onClick={() => handleReactivate(m.id)}
-                        disabled={pending}
-                        className="rounded-lg p-2 text-gray-400 hover:bg-green-50 hover:text-brand-green"
-                        title="Reactivate"
-                        aria-label={`Reactivate ${m.name}`}
-                      >
-                        <RotateCcw size={16} />
-                      </button>
-                    ))}
+                    )}
+                  </div>
                 </td>
               </tr>
             ))}
@@ -211,7 +263,7 @@ export function StaffManager({
           >
             <option value="CASHIER">Cashier</option>
             <option value="DELIVERY">Godown / Delivery Staff</option>
-            <option value="ADMIN">Admin</option>
+            {viewerIsSuper && <option value="ADMIN">Admin</option>}
           </select>
         </div>
         {error && <p className="text-sm text-brand-red">{error}</p>}

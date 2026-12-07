@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { ROLE_LABELS, type StaffRole } from "@/lib/roles";
+import { isSuperAdmin } from "@/lib/super-admin";
 import { StaffManager } from "./StaffManager";
 
 export default async function StaffPage() {
@@ -13,6 +14,9 @@ export default async function StaffPage() {
     orderBy: { createdAt: "asc" },
   });
 
+  const me = staff.find((s) => s.id === session.user.id);
+  const viewerIsSuper = isSuperAdmin(me);
+
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-bold text-brand-navy">Staff</h1>
@@ -22,6 +26,7 @@ export default async function StaffPage() {
       </p>
       <StaffManager
         currentUserId={session.user.id}
+        viewerIsSuper={viewerIsSuper}
         staff={staff.map((s) => ({
           id: s.id,
           name: `${s.firstName} ${s.lastName}`,
@@ -30,6 +35,7 @@ export default async function StaffPage() {
           role: s.role as StaffRole,
           roleLabel: ROLE_LABELS[s.role as StaffRole],
           isActive: s.isActive,
+          isSuper: isSuperAdmin(s),
         }))}
       />
     </div>

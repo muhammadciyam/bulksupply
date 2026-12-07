@@ -827,7 +827,7 @@ export async function deleteCategory(categoryId: string) {
 }
 
 export async function createStaffUser(formData: FormData) {
-  await requireAdmin();
+  const session = await requireAdmin();
 
   const firstName = String(formData.get("firstName") ?? "").trim();
   const lastName = String(formData.get("lastName") ?? "").trim();
@@ -841,6 +841,9 @@ export async function createStaffUser(formData: FormData) {
   }
   if (role !== "CASHIER" && role !== "DELIVERY" && role !== "ADMIN") {
     throw new Error("Invalid role");
+  }
+  if (role === "ADMIN" && !isSuperAdmin(session.user as { email: string; role: string })) {
+    throw new Error("Only the super admin can add Admin accounts");
   }
 
   const existing = await prisma.user.findFirst({ where: { OR: [{ email }, { phone }] } });

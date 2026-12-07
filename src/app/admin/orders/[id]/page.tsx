@@ -53,11 +53,19 @@ export default async function AdminOrderDetailPage({
 
       <div className="bg-white border border-gray-200 rounded-lg p-4 sm:p-6 grid grid-cols-2 sm:grid-cols-3 gap-4 text-sm">
         <div>
-          <p className="text-gray-400 text-xs">Customer</p>
-          <p className="text-gray-800">
-            {order.user.firstName} {order.user.lastName}
+          <p className="text-gray-400 text-xs">
+            Customer
+            {order.user.isGuest && (
+              <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">Guest</span>
+            )}
           </p>
-          <a href={`tel:${order.user.phone}`} className="text-brand-green text-xs">{order.user.phone}</a>
+          <p className="text-gray-800">{order.contactName ?? `${order.user.firstName} ${order.user.lastName}`}</p>
+          <a href={`tel:${order.contactPhone ?? order.user.phone}`} className="block text-brand-green text-xs">
+            {order.contactPhone ?? order.user.phone}
+          </a>
+          <a href={`mailto:${order.contactEmail ?? order.user.email}`} className="block text-brand-green text-xs break-all">
+            {order.contactEmail ?? order.user.email}
+          </a>
         </div>
         <div>
           <p className="text-gray-400 text-xs">Business Account</p>

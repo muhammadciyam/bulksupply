@@ -7,6 +7,23 @@ import { authConfig } from "./auth.config";
 export const { handlers, signIn, signOut, auth } = NextAuth({
   ...authConfig,
   session: { strategy: "jwt" },
+  callbacks: {
+    ...authConfig.callbacks,
+    // Logins are JWTs, so without this a deleted or deactivated account would
+    // stay signed in until its token expired. Re-check the user on every
+    // server-side auth() call and keep the role in step with the database.
+    async jwt(params) {
+      const token = await authConfig.callbacks!.jwt!(params);
+      if (!token || params.user || !token.id) return token;
+      const current = await prisma.user.findUnique({
+        where: { id: token.id as string },
+        select: { isActive: true, role: true },
+      });
+      if (!current || !current.isActive) return null;
+      token.role = current.role;
+      return token;
+    },
+  },
   providers: [
     Credentials({
       name: "credentials",
@@ -21,7 +38,12 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
         const user = await prisma.user.findFirst({
           where: {
-            OR: [{ email: identifier }, { phone: identifier }],
+            OR: [
+              { email: identifier.trim() },
+              { email: identifier.trim().toLowerCase() },
+              { phone: identifier.trim() },
+              { phone: identifier.replace(/[\s()-]/g, "") },
+            ],
           },
         });
         if (!user) return null;

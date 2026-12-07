@@ -42,7 +42,7 @@ export default async function AdminSettingsPage() {
       <div className="bg-white border border-gray-200 rounded-lg p-6">
         <h2 className="text-sm font-semibold text-gray-700 mb-1">Business Details</h2>
         <p className="text-xs text-gray-500 mb-4">
-          Shown on the header of customer invoices generated after payment verification.
+          Shown on the header of customer invoices, plus the bank account customers pay into.
         </p>
         <BusinessDetailsForm
           initial={{
@@ -51,6 +51,9 @@ export default async function AdminSettingsPage() {
             businessPhone: settings.businessPhone,
             businessEmail: settings.businessEmail,
             businessGstNo: settings.businessGstNo,
+            bankName: settings.bankName,
+            bankAccountName: settings.bankAccountName,
+            bankAccountNumber: settings.bankAccountNumber,
           }}
         />
       </div>

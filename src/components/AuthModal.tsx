@@ -5,8 +5,14 @@ import { signIn } from "next-auth/react";
 import { X, Eye, EyeOff } from "lucide-react";
 import { Logo } from "./Logo";
 
-export function AuthModal({ onClose }: { onClose: () => void }) {
-  const [mode, setMode] = useState<"login" | "register">("login");
+export function AuthModal({
+  onClose,
+  initialMode = "login",
+}: {
+  onClose: () => void;
+  initialMode?: "login" | "register";
+}) {
+  const [mode, setMode] = useState<"login" | "register">(initialMode);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">

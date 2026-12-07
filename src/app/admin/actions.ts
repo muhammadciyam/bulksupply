@@ -9,6 +9,7 @@ import { saveUploadedImage, saveImageFile, saveImageFromUrl, removeUploadedImage
 import { startVideoUpload, isOwnVideoUrl, removeVideo } from "@/lib/video-upload";
 import { isThemeColor } from "@/lib/theme";
 import { restoreVariantStock } from "@/lib/variant-stock";
+import { isSuperAdmin } from "@/lib/super-admin";
 import { StockStatus, OrderStatus, Role, AccountStatus, Prisma } from "@prisma/client";
 import {
   isStaffRole,
@@ -671,12 +672,24 @@ export async function updateBusinessDetails(formData: FormData) {
   const businessPhone = String(formData.get("businessPhone") ?? "").trim() || null;
   const businessEmail = String(formData.get("businessEmail") ?? "").trim() || null;
   const businessGstNo = String(formData.get("businessGstNo") ?? "").trim() || null;
+  const bankName = String(formData.get("bankName") ?? "").trim() || null;
+  const bankAccountName = String(formData.get("bankAccountName") ?? "").trim() || null;
+  const bankAccountNumber = String(formData.get("bankAccountNumber") ?? "").trim() || null;
 
   if (!businessName) {
     throw new Error("Business name is required");
   }
 
-  const data = { businessName, businessAddress, businessPhone, businessEmail, businessGstNo };
+  const data = {
+    businessName,
+    businessAddress,
+    businessPhone,
+    businessEmail,
+    businessGstNo,
+    bankName,
+    bankAccountName,
+    bankAccountNumber,
+  };
   await prisma.appSettings.upsert({
     where: { id: "singleton" },
     create: { id: "singleton", ...data },
@@ -684,6 +697,7 @@ export async function updateBusinessDetails(formData: FormData) {
   });
   revalidatePath("/admin/settings");
   revalidatePath("/account/orders");
+  revalidatePath("/cart");
 }
 
 export async function addBannerImage(slot: 1 | 2 | 3 | 4, formData: FormData) {
@@ -851,14 +865,62 @@ export async function createStaffUser(formData: FormData) {
   };
 }
 
+// Who may take away a staff member's access:
+//   - nobody can remove themselves or a super admin;
+//   - Cashier / Delivery accounts: any Admin can deactivate, only the super admin can delete;
+//   - other Admin accounts: only the super admin can deactivate or delete;
+//   - there must always be at least one active Admin left.
+async function assertCanManageStaff(
+  actor: { id: string; email?: string | null; role: string },
+  userId: string,
+  action: "deactivate" | "reactivate" | "delete",
+) {
+  if (userId === actor.id) throw new Error("You can't change your own account here");
+  const actorIsSuper = isSuperAdmin({ email: actor.email ?? "", role: actor.role });
+  const target = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { role: true, isActive: true, email: true },
+  });
+  if (!target || !isStaffRole(target.role)) throw new Error("Staff member not found");
+  if (isSuperAdmin(target)) throw new Error("The super admin account can't be changed from here");
+  if (action === "delete" && !actorIsSuper) throw new Error("Only the super admin can delete staff accounts");
+  if (target.role === "ADMIN" && !actorIsSuper) throw new Error("Only the super admin can manage other Admin accounts");
+  if (action !== "reactivate" && target.role === "ADMIN" && target.isActive) {
+    const otherAdmins = await prisma.user.count({ where: { role: "ADMIN", isActive: true, id: { not: userId } } });
+    if (otherAdmins === 0) throw new Error("This is the last active Admin — add another Admin first");
+  }
+  return target;
+}
+
 export async function deactivateStaffUser(userId: string) {
-  await requireAdmin();
+  const session = await requireAdmin();
+  await assertCanManageStaff(session.user, userId, "deactivate");
   await prisma.user.update({ where: { id: userId }, data: { isActive: false } });
   revalidatePath("/admin/staff");
 }
 
+// Permanently deletes a staff login (super admin only). Deliveries assigned
+// to them become unassigned (FK is SetNull); names already written into order
+// history, slip verifications and purchase invoices are plain text and stay.
+export async function deleteStaffUser(userId: string) {
+  const session = await requireAdmin();
+  await assertCanManageStaff(session.user, userId, "delete");
+
+  const ownOrders = await prisma.order.count({ where: { userId } });
+  if (ownOrders > 0) {
+    throw new Error(
+      `This person has ${ownOrders} order${ownOrders === 1 ? "" : "s"} as a customer, so the account can't be deleted. Deactivate it instead.`,
+    );
+  }
+
+  await prisma.user.delete({ where: { id: userId } });
+  revalidatePath("/admin/staff");
+  revalidatePath("/admin/orders");
+}
+
 export async function reactivateStaffUser(userId: string) {
-  await requireAdmin();
+  const session = await requireAdmin();
+  await assertCanManageStaff(session.user, userId, "reactivate");
   await prisma.user.update({ where: { id: userId }, data: { isActive: true } });
   revalidatePath("/admin/staff");
 }

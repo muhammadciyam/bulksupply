@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
+import { normalizePhone } from "@/lib/checkout-contact";
 
 export async function POST(req: Request) {
   const body = await req.json();
   const firstName = (body.firstName as string | undefined)?.trim();
   const lastName = (body.lastName as string | undefined)?.trim();
   const email = (body.email as string | undefined)?.trim().toLowerCase();
-  const phone = (body.phone as string | undefined)?.trim();
+  const phone = body.phone ? normalizePhone(String(body.phone)) : undefined;
   const password = body.password as string | undefined;
   const businessName = (body.businessName as string | undefined)?.trim();
   const businessType = (body.businessType as string | undefined)?.trim() || "BUSINESS";

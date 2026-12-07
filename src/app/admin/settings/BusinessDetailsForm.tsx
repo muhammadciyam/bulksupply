@@ -10,6 +10,9 @@ type Details = {
   businessPhone: string | null;
   businessEmail: string | null;
   businessGstNo: string | null;
+  bankName: string | null;
+  bankAccountName: string | null;
+  bankAccountNumber: string | null;
 };
 
 export function BusinessDetailsForm({ initial }: { initial: Details }) {
@@ -65,6 +68,26 @@ export function BusinessDetailsForm({ initial }: { initial: Details }) {
             Email <span className="text-gray-400">(optional)</span>
           </label>
           <input type="email" name="businessEmail" defaultValue={initial.businessEmail ?? ""} className={inputClass} />
+        </div>
+      </div>
+      <div className="border-t border-gray-100 pt-3">
+        <p className="text-xs font-semibold text-gray-700">Bank transfer details</p>
+        <p className="text-[11px] text-gray-500 mb-2">
+          Shown to customers at checkout and on their order tracking page so they know where to pay.
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs text-gray-500 mb-1">Bank</label>
+            <input name="bankName" placeholder="e.g. Bank of Maldives" defaultValue={initial.bankName ?? ""} className={inputClass} />
+          </div>
+          <div>
+            <label className="block text-xs text-gray-500 mb-1">Account name</label>
+            <input name="bankAccountName" defaultValue={initial.bankAccountName ?? ""} className={inputClass} />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="block text-xs text-gray-500 mb-1">Account number</label>
+            <input name="bankAccountNumber" defaultValue={initial.bankAccountNumber ?? ""} className={inputClass} />
+          </div>
         </div>
       </div>
       {error && <p className="text-sm text-brand-red">{error}</p>}

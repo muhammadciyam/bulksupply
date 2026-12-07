@@ -7,7 +7,6 @@ import { X, ShoppingCart, Minus, Plus, Trash2, Package } from "lucide-react";
 import Image from "next/image";
 import { useCartStore, cartLineKey } from "@/lib/cart-store";
 import { formatMVR } from "@/lib/format";
-import { AuthModal } from "./AuthModal";
 
 type Account = { id: string; name: string };
 
@@ -19,13 +18,9 @@ export function CartDrawer() {
   const lines = useCartStore((s) => s.lines);
   const setQuantity = useCartStore((s) => s.setQuantity);
   const removeLine = useCartStore((s) => s.removeLine);
-  const clear = useCartStore((s) => s.clear);
   const activeAccountId = useCartStore((s) => s.activeAccountId);
 
   const [accounts, setAccounts] = useState<Account[]>([]);
-  const [authOpen, setAuthOpen] = useState(false);
-  const [placing, setPlacing] = useState(false);
-  const [checkoutError, setCheckoutError] = useState("");
 
   const totalItems = lines.reduce((sum, l) => sum + l.quantity, 0);
   const totalAmount = lines.reduce((sum, l) => sum + l.quantity * l.price, 0);
@@ -54,33 +49,10 @@ export function CartDrawer() {
     };
   }, [drawerOpen]);
 
-  async function handleCheckout() {
-    if (status !== "authenticated") {
-      const isMobile = window.matchMedia("(max-width: 767px)").matches;
-      if (isMobile) {
-        closeDrawer();
-        router.push("/login?redirect=/cart");
-      } else {
-        setAuthOpen(true);
-      }
-      return;
-    }
-    setPlacing(true);
-    setCheckoutError("");
-    const res = await fetch("/api/checkout", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ lines, businessAccountId: activeAccountId }),
-    });
-    setPlacing(false);
-    if (res.ok) {
-      clear();
-      closeDrawer();
-      router.push("/account/orders");
-    } else {
-      const data = await res.json().catch(() => null);
-      setCheckoutError(data?.error ?? "Could not place the order");
-    }
+  // Checkout (contact, delivery, payment slip) happens on /cart, open to guests too.
+  function handleCheckout() {
+    closeDrawer();
+    router.push("/cart");
   }
 
   if (!drawerOpen) return null;
@@ -174,16 +146,13 @@ export function CartDrawer() {
             </div>
             <button
               onClick={handleCheckout}
-              disabled={placing}
-              className="w-full bg-brand-green hover:bg-brand-green-dark text-white font-semibold py-3 rounded-md disabled:opacity-60"
+              className="w-full bg-brand-green hover:bg-brand-green-dark text-white font-semibold py-3 rounded-md"
             >
-              {placing ? "Placing order..." : "Checkout"}
+              Checkout
             </button>
-            {checkoutError && <p className="text-xs text-brand-red text-center">{checkoutError}</p>}
           </div>
         )}
       </div>
-      {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
     </>
   );
 }

@@ -11,7 +11,8 @@ type Slip = {
   rejectionReason: string | null;
 } | null;
 
-export function PaymentSlipUpload({ orderId, slip }: { orderId: string; slip: Slip }) {
+// `token` is the order's tracking-link secret, for uploads without logging in.
+export function PaymentSlipUpload({ orderId, slip, token }: { orderId: string; slip: Slip; token?: string }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [prevSlipProp, setPrevSlipProp] = useState(slip);
@@ -40,6 +41,7 @@ export function PaymentSlipUpload({ orderId, slip }: { orderId: string; slip: Sl
     setUploading(true);
     const formData = new FormData();
     formData.append("file", file);
+    if (token) formData.append("token", token);
     const res = await fetch(`/api/orders/${orderId}/payment-slip`, {
       method: "POST",
       body: formData,

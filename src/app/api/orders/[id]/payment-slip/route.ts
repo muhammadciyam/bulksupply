@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { PAYMENT_SLIP_BUCKET, uploadToBucket, removeFromBucket } from "@/lib/supabase-storage";
 import { canVerifyPayment, ROLE_LABELS, type StaffRole } from "@/lib/roles";
+import { tokenMatches } from "@/lib/checkout-contact";
 
 const MAX_SIZE = 5 * 1024 * 1024;
 const ALLOWED_TYPES: Record<string, string> = {
@@ -12,21 +13,21 @@ const ALLOWED_TYPES: Record<string, string> = {
   "application/pdf": "pdf",
 };
 
+// Who may upload: the logged-in owner, payment staff, or anyone holding the
+// order's tracking link (guests, or customers on another device).
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await auth();
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
   const { id } = await params;
   const order = await prisma.order.findUnique({ where: { id }, include: { paymentSlip: true } });
   if (!order) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  const isOwner = order.userId === session.user.id;
-  const isStaffUploader = canVerifyPayment(session.user.role);
-  if (!isOwner && !isStaffUploader) {
+  const formData = await req.formData();
+  const isOwner = !!session?.user && order.userId === session.user.id;
+  const isStaffUploader = !!session?.user && canVerifyPayment(session.user.role);
+  const hasTrackingLink = tokenMatches(order.trackingToken, String(formData.get("token") ?? ""));
+  if (!isOwner && !isStaffUploader && !hasTrackingLink) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
@@ -37,7 +38,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     );
   }
 
-  const formData = await req.formData();
+  if (!isStaffUploader && order.paymentSlip?.status === "VERIFIED") {
+    return NextResponse.json({ error: "Payment for this order is already verified" }, { status: 400 });
+  }
+
   const file = formData.get("file");
   if (!(file instanceof File)) {
     return NextResponse.json({ error: "No file provided" }, { status: 400 });
@@ -65,7 +69,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   // straight to VERIFIED instead of leaving it PENDING like a customer's
   // own self-upload does.
   const now = new Date();
-  const slipStatus = isStaffUploader
+  const slipStatus = isStaffUploader && session?.user
     ? {
         status: "VERIFIED" as const,
         verifiedAt: now,
@@ -103,6 +107,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   });
 
   revalidatePath("/account/orders");
+  revalidatePath(`/track/${order.orderNumber}`);
   revalidatePath(`/admin/orders/${order.id}`);
   revalidatePath("/admin/orders");
   revalidatePath("/admin/payments");

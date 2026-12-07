@@ -23,10 +23,13 @@ export async function POST(req: Request) {
     );
   }
 
-  const existing = await prisma.user.findFirst({
+  const matches = await prisma.user.findMany({
     where: { OR: [{ email }, { phone }] },
   });
-  if (existing) {
+  // A guest who ordered without an account can register with the same phone
+  // or email: their guest record becomes the account and keeps its orders.
+  const guest = matches.length === 1 && matches[0].isGuest ? matches[0] : null;
+  if (matches.length > 0 && !guest) {
     return NextResponse.json(
       { error: "An account with this email or phone already exists" },
       { status: 409 }
@@ -34,25 +37,14 @@ export async function POST(req: Request) {
   }
 
   const passwordHash = await bcrypt.hash(password, 10);
-  const user = await prisma.user.create({
-    data: {
-      firstName,
-      lastName,
-      email,
-      phone,
-      passwordHash,
-      accounts:
-        businessName && businessLocation
-          ? {
-              create: {
-                name: businessName,
-                type: businessType,
-                location: businessLocation,
-              },
-            }
-          : undefined,
-    },
-  });
+  const accounts =
+    businessName && businessLocation
+      ? { create: { name: businessName, type: businessType, location: businessLocation } }
+      : undefined;
+  const data = { firstName, lastName, email, phone, passwordHash, accounts };
+  const user = guest
+    ? await prisma.user.update({ where: { id: guest.id }, data: { ...data, isGuest: false } })
+    : await prisma.user.create({ data });
 
   return NextResponse.json({ id: user.id, email: user.email });
 }

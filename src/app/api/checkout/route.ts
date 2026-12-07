@@ -1,8 +1,17 @@
 import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
+import bcrypt from "bcryptjs";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { isVariantOutOfStock } from "@/lib/variant-stock";
+import {
+  isValidEmail,
+  isValidPhone,
+  newTrackingToken,
+  normalizePhone,
+  splitName,
+  trackingPath,
+} from "@/lib/checkout-contact";
 
 class OutOfStockError extends Error {}
 
@@ -10,10 +19,55 @@ function variantName(productName: string, label: string | null) {
   return `${productName}${label ? ` (${label})` : ""}`;
 }
 
+function bad(error: string, status = 400, extra?: Record<string, unknown>) {
+  return NextResponse.json({ error, ...extra }, { status });
+}
+
+// The customer the order belongs to. Logged-in customers order as themselves.
+// Guests are matched to (or create) a guest user by phone/email; if those
+// belong to a real account they must log in, so nobody can add orders to
+// someone else's account.
+async function resolveCustomer(
+  sessionUserId: string | undefined,
+  contact: { name: string; phone: string; email: string }
+): Promise<{ userId: string } | { error: NextResponse }> {
+  if (sessionUserId) return { userId: sessionUserId };
+
+  const matches = await prisma.user.findMany({
+    where: { OR: [{ phone: contact.phone }, { email: contact.email }] },
+  });
+  if (matches.some((u) => !u.isGuest)) {
+    return {
+      error: bad(
+        "An account already uses this phone number or email. Please log in to place your order.",
+        409,
+        { needsLogin: true }
+      ),
+    };
+  }
+  const existing = matches.find((u) => u.phone === contact.phone) ?? matches[0];
+  if (existing) return { userId: existing.id };
+
+  const { firstName, lastName } = splitName(contact.name);
+  const guest = await prisma.user.create({
+    data: {
+      firstName,
+      lastName,
+      phone: contact.phone,
+      email: contact.email,
+      // Never usable: guests can't log in (see auth.ts) until they register.
+      passwordHash: await bcrypt.hash(newTrackingToken(), 10),
+      isGuest: true,
+    },
+  });
+  return { userId: guest.id };
+}
+
 export async function POST(req: Request) {
   const session = await auth();
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const isCustomer = session?.user && session.user.role === "CUSTOMER";
+  if (session?.user && !isCustomer) {
+    return bad("Staff accounts can't place orders. Please log out first.", 403);
   }
 
   const body = await req.json();
@@ -23,11 +77,30 @@ export async function POST(req: Request) {
     quantity: number;
     variantId?: string;
   }[];
-  const businessAccountId = body.businessAccountId as string | null | undefined;
-  const customerReference = body.customerReference as string | undefined;
+  const businessAccountId = isCustomer ? (body.businessAccountId as string | null | undefined) : null;
+  const customerReference = String(body.customerReference ?? "").trim().slice(0, 500);
+  const payNow = body.payNow === true;
 
-  if (!lines || lines.length === 0) {
-    return NextResponse.json({ error: "Cart is empty" }, { status: 400 });
+  const contact = {
+    name: String(body.contact?.name ?? "").trim().slice(0, 100),
+    phone: normalizePhone(String(body.contact?.phone ?? "")),
+    email: String(body.contact?.email ?? "").trim().toLowerCase(),
+  };
+  const deliveryMethod = body.delivery?.method === "pickup" ? "pickup" : "delivery";
+  const location = String(body.delivery?.location ?? "").trim().slice(0, 100);
+  const addressDetails = String(body.delivery?.addressDetails ?? "").trim().slice(0, 300);
+
+  if (!Array.isArray(lines) || lines.length === 0) return bad("Cart is empty");
+  if (!contact.name) return bad("Please enter your name");
+  if (!isValidPhone(contact.phone)) return bad("Please enter a valid phone number");
+  if (!isValidEmail(contact.email)) return bad("Please enter a valid email address");
+  if (deliveryMethod === "delivery" && !location) return bad("Please enter the delivery island / area");
+
+  if (businessAccountId) {
+    const account = await prisma.businessAccount.findFirst({
+      where: { id: businessAccountId, ownerId: session!.user.id },
+    });
+    if (!account) return bad("That business account was not found");
   }
 
   // Prices and per-photo stock come from the database, never the client: a
@@ -104,7 +177,18 @@ export async function POST(req: Request) {
     }
   }
 
+  const customer = await resolveCustomer(isCustomer ? session!.user.id : undefined, contact);
+  if ("error" in customer) return customer.error;
+
+  const settings = payNow
+    ? await prisma.appSettings.findUnique({ where: { id: "singleton" }, select: { paymentDeadlineDays: true } })
+    : null;
+  const paymentDeadline = payNow
+    ? new Date(Date.now() + (settings?.paymentDeadlineDays ?? 3) * 24 * 60 * 60 * 1000)
+    : null;
+
   const orderNumber = String(200000 + Math.floor(Math.random() * 90000));
+  const trackingToken = newTrackingToken();
 
   let order;
   try {
@@ -117,14 +201,34 @@ export async function POST(req: Request) {
         });
         if (res.count === 0) throw new OutOfStockError(`${d.name} just sold out or has less stock left. Please check your cart.`);
       }
+      // Paying at checkout skips the confirm/quote steps: prices come from the
+      // catalogue, so the order goes straight to awaiting slip verification.
       return tx.order.create({
         data: {
           orderNumber,
-          userId: session.user.id,
+          userId: customer.userId,
           businessAccountId: businessAccountId || null,
           customerReference: customerReference || null,
+          contactName: contact.name,
+          contactPhone: contact.phone,
+          contactEmail: contact.email,
+          trackingToken,
+          deliveryMethod,
+          status: payNow ? "PAYMENT_PROCESSING" : "RECEIVED",
+          paymentDeadline,
+          delivery:
+            deliveryMethod === "delivery"
+              ? { create: { location, addressDetails: addressDetails || null } }
+              : undefined,
           items: { create: items },
-          history: { create: [{ status: "RECEIVED" }] },
+          history: {
+            create: payNow
+              ? [
+                  { status: "RECEIVED" },
+                  { status: "PAYMENT_PROCESSING", changedBy: "Customer (paying by bank transfer at checkout)" },
+                ]
+              : [{ status: "RECEIVED" }],
+          },
         },
       });
     });
@@ -136,5 +240,19 @@ export async function POST(req: Request) {
   // Stock counts are shown on the storefront, so drop the cached product list now.
   if (demand.size > 0) revalidateTag("products", { expire: 0 });
 
-  return NextResponse.json({ orderNumber: order.orderNumber });
+  await prisma.notification.create({
+    data: {
+      type: "NEW_ORDER",
+      message: `New ${isCustomer ? "" : "guest "}order #${order.orderNumber} from ${contact.name}`,
+      orderId: order.id,
+    },
+  });
+
+  return NextResponse.json({
+    orderId: order.id,
+    orderNumber: order.orderNumber,
+    trackingToken,
+    trackingUrl: trackingPath(order.orderNumber, trackingToken),
+    isGuest: !isCustomer,
+  });
 }

@@ -3,6 +3,22 @@ import bcrypt from "bcryptjs";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 
+// The logged-in customer's contact details, used to pre-fill checkout.
+export async function GET() {
+  const session = await auth();
+  if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const user = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    select: { firstName: true, lastName: true, email: true, phone: true },
+  });
+  if (!user) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  return NextResponse.json({
+    name: `${user.firstName} ${user.lastName}`.replace(/ -$/, ""),
+    email: user.email,
+    phone: user.phone,
+  });
+}
+
 export async function PUT(req: Request) {
   const session = await auth();
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

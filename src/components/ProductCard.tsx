@@ -13,6 +13,7 @@ export type ProductCardImage = {
   label: string | null;
   price: number | null; // overrides the unit price while this photo is selected
   outOfStock: boolean;
+  stockQty: number | null; // units left for this photo when tracked, else null
 };
 
 export type ProductCardData = {
@@ -49,6 +50,7 @@ export function ProductCard({ product }: { product: ProductCardData }) {
   // Start on the first photo that's actually in stock.
   const [imageIndex, setImageIndex] = useState(() => Math.max(0, product.images.findIndex((img) => !img.outOfStock)));
   const addLine = useCartStore((s) => s.addLine);
+  const lines = useCartStore((s) => s.lines);
   const [added, setAdded] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [videoOpen, setVideoOpen] = useState(false);
@@ -62,10 +64,15 @@ export function ProductCard({ product }: { product: ProductCardData }) {
   const photoOutOfStock = image?.outOfStock ?? false;
   // A photo counts as a separate choice (its own cart line) once there's more
   // than one to choose from, or when it carries its own name or price.
-  const isVariant = !!image && (product.images.length > 1 || !!image.label || image.price != null);
+  const isVariant = !!image && (product.images.length > 1 || !!image.label || image.price != null || image.stockQty != null);
+  const stockLeft = isVariant ? image.stockQty : null;
+  const inCart = isVariant
+    ? lines.filter((l) => l.productId === product.id && l.variantId === image.id).reduce((s, l) => s + l.quantity, 0)
+    : 0;
+  const cartFull = stockLeft != null && inCart >= stockLeft;
 
   function handleAdd() {
-    if (photoOutOfStock) return;
+    if (photoOutOfStock || cartFull) return;
     addLine({
       productId: product.id,
       name: product.name,
@@ -73,7 +80,9 @@ export function ProductCard({ product }: { product: ProductCardData }) {
       unitLabel: unit.label,
       packSize: unit.packSize,
       price,
-      ...(isVariant ? { variantId: image.id, variantLabel: image.label, imageUrl: image.url } : {}),
+      ...(isVariant
+        ? { variantId: image.id, variantLabel: image.label, imageUrl: image.url, maxQty: image.stockQty }
+        : {}),
     });
     setAdded(true);
     setTimeout(() => setAdded(false), 1200);
@@ -169,6 +178,11 @@ export function ProductCard({ product }: { product: ProductCardData }) {
           </p>
           {image?.label && <p className="text-[10px] text-gray-600 font-medium">{image.label}</p>}
           <p className="text-[10px] text-gray-400">{product.sku}</p>
+          {stockLeft != null && stockLeft > 0 && (
+            <p className={`text-[10px] font-semibold ${stockLeft <= 5 ? "text-brand-red" : "text-green-700"}`}>
+              {stockLeft <= 5 ? `Only ${stockLeft} left` : `${stockLeft} in stock`}
+            </p>
+          )}
         </div>
 
         {product.units.length > 1 ? (
@@ -198,8 +212,14 @@ export function ProductCard({ product }: { product: ProductCardData }) {
           </div>
           <button
             onClick={handleAdd}
-            disabled={photoOutOfStock}
-            title={photoOutOfStock ? "This option is out of stock" : undefined}
+            disabled={photoOutOfStock || cartFull}
+            title={
+              photoOutOfStock
+                ? "This option is out of stock"
+                : cartFull
+                  ? `All ${stockLeft} available are already in your cart`
+                  : undefined
+            }
             aria-label={photoOutOfStock ? "Out of stock" : added ? "Added to cart" : "Add to cart"}
             className={`flex items-center justify-center h-8 w-8 rounded-full transition-colors shrink-0 outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-green disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed ${
               added ? "bg-brand-green/15 text-brand-green" : "bg-brand-green text-white hover:bg-brand-green-dark"

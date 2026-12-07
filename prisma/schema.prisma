@@ -121,6 +121,7 @@ model ProductImage {
   label      String? // optional name shown to customers, e.g. "Strawberry"
   price      Float? // when set, overrides the selected unit's price while this photo is chosen
   outOfStock Boolean  @default(false)
+  stockQty   Int? // units available for this photo/variant; null = not tracked (only the outOfStock flag applies)
   createdAt  DateTime @default(now())
 
   @@index([productId])
@@ -201,6 +202,9 @@ model OrderItem {
   // survives later edits or deletion of the ProductImage.
   variantLabel    String?
   variantImageUrl String?
+  // Which photo/variant was ordered, so its stock can be given back if the
+  // order is cancelled. Not a relation: the photo may be deleted later.
+  variantId       String?
 }
 
 model Invoice {

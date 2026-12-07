@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
-import { Plus, Trash2, X, Image as ImageIcon, Info, Tag, Boxes, Video } from "lucide-react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { Plus, Trash2, X, Image as ImageIcon, Info, Tag, Boxes, Video, ChevronLeft, ChevronRight } from "lucide-react";
 import { removeProductImage, addProductImagesToProduct, startProductVideoUpload } from "../actions";
 import { isNextNavigationSignal } from "@/lib/is-redirect-error";
 import { SubmitButton } from "@/components/SubmitButton";
@@ -50,8 +50,20 @@ type ImageRow = {
   label?: string | null;
   price?: number | null;
   outOfStock?: boolean;
+  stockQty?: number | null;
 };
 type PendingImage = { tempId: string; previewUrl: string };
+// A photo picked on the New product page, not uploaded yet: it's sent with
+// the form on Save, together with its own name / price / stock flag.
+type DraftImage = {
+  key: string;
+  file: File;
+  previewUrl: string;
+  label: string;
+  price: string;
+  stock: string;
+  outOfStock: boolean;
+};
 
 type Props = {
   categories: Category[];
@@ -75,6 +87,45 @@ type Props = {
   showSku?: boolean;
 };
 
+// Per-photo stock. Blank = not tracked (only the Out of stock tick applies);
+// a number is shown to customers and goes down with each order.
+function StockField({
+  name,
+  value,
+  defaultValue,
+  onChange,
+}: {
+  name?: string;
+  value?: string;
+  defaultValue?: string;
+  onChange?: (v: string) => void;
+}) {
+  const [local, setLocal] = useState(defaultValue ?? "");
+  const current = value ?? local;
+  const n = current.trim() === "" ? null : Number(current);
+  return (
+    <div>
+      <div className="flex items-center rounded border border-gray-300 bg-gray-50">
+        <span className="pl-2 text-[10px] text-gray-500 whitespace-nowrap">Stock</span>
+        <input
+          name={name}
+          type="number"
+          min={0}
+          step={1}
+          inputMode="numeric"
+          value={current}
+          onChange={(e) => (onChange ? onChange(e.target.value) : setLocal(e.target.value))}
+          placeholder="not tracked"
+          aria-label="Stock available for this photo"
+          className="w-full min-w-0 bg-transparent px-2 py-1 text-xs outline-none"
+        />
+      </div>
+      {n === 0 && <p className="mt-0.5 text-[10px] font-semibold text-brand-red">Sold out — hidden from ordering</p>}
+      {n != null && n > 0 && n <= 5 && <p className="mt-0.5 text-[10px] text-amber-600">Low — customers see “Only {n} left”</p>}
+    </div>
+  );
+}
+
 function ProductImages({ initialImages, productId }: { initialImages: ImageRow[]; productId?: string }) {
   // `initialImages` is re-fetched by the server after every save (new images
   // included), so it — not local state — stays the source of truth here.
@@ -84,14 +135,73 @@ function ProductImages({ initialImages, productId }: { initialImages: ImageRow[]
   const [removedIds, setRemovedIds] = useState<Set<string>>(new Set());
   const [addedImages, setAddedImages] = useState<ImageRow[]>([]);
   const [pendingImages, setPendingImages] = useState<PendingImage[]>([]);
-  const [pendingCount, setPendingCount] = useState(0);
   const [fileChooserKey, setFileChooserKey] = useState(0);
   const [busy, startTransition] = useTransition();
   const [error, setError] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const urlInputRef = useRef<HTMLInputElement>(null);
+  const draftFilesRef = useRef<HTMLInputElement>(null);
+  const [drafts, setDrafts] = useState<DraftImage[]>([]);
 
   const images = [...initialImages, ...addedImages].filter((img) => !removedIds.has(img.id));
+
+  // New-product mode: the hidden file input that actually submits the photos
+  // is rebuilt from `drafts`, so its order always matches the detail fields.
+  useEffect(() => {
+    if (!draftFilesRef.current) return;
+    const dt = new DataTransfer();
+    for (const d of drafts) dt.items.add(d.file);
+    draftFilesRef.current.files = dt.files;
+  }, [drafts]);
+
+  // Free the local previews when leaving the page.
+  const draftsRef = useRef(drafts);
+  useEffect(() => {
+    draftsRef.current = drafts;
+  }, [drafts]);
+  useEffect(() => () => draftsRef.current.forEach((d) => URL.revokeObjectURL(d.previewUrl)), []);
+
+  function handlePickDrafts(e: React.ChangeEvent<HTMLInputElement>) {
+    const picked = Array.from(e.target.files ?? []);
+    if (picked.length === 0) return;
+    const stamp = Date.now();
+    setDrafts((prev) => [
+      ...prev,
+      ...picked.map((file, i) => ({
+        key: `draft-${stamp}-${i}`,
+        file,
+        previewUrl: URL.createObjectURL(file),
+        label: "",
+        price: "",
+        stock: "",
+        outOfStock: false,
+      })),
+    ]);
+    setFileChooserKey((k) => k + 1);
+  }
+
+  function updateDraft(key: string, patch: Partial<DraftImage>) {
+    setDrafts((prev) => prev.map((d) => (d.key === key ? { ...d, ...patch } : d)));
+  }
+
+  function removeDraft(key: string) {
+    setDrafts((prev) => {
+      const gone = prev.find((d) => d.key === key);
+      if (gone) URL.revokeObjectURL(gone.previewUrl);
+      return prev.filter((d) => d.key !== key);
+    });
+  }
+
+  function moveDraft(key: string, dir: -1 | 1) {
+    setDrafts((prev) => {
+      const i = prev.findIndex((d) => d.key === key);
+      const j = i + dir;
+      if (i < 0 || j < 0 || j >= prev.length) return prev;
+      const next = [...prev];
+      [next[i], next[j]] = [next[j], next[i]];
+      return next;
+    });
+  }
 
   function handleRemove(id: string) {
     setError("");
@@ -137,7 +247,6 @@ function ProductImages({ initialImages, productId }: { initialImages: ImageRow[]
     setPendingImages((prev) => [...prev, ...staged]);
     if (fileInputRef.current) fileInputRef.current.value = "";
     if (urlInputRef.current) urlInputRef.current.value = "";
-    setPendingCount(0);
     setFileChooserKey((k) => k + 1);
 
     startTransition(async () => {
@@ -160,8 +269,82 @@ function ProductImages({ initialImages, productId }: { initialImages: ImageRow[]
         <ImageIcon size={16} />
         <h3 className="text-sm font-semibold">Product Images</h3>
       </div>
-      {images.length > 0 || pendingImages.length > 0 ? (
+      {images.length > 0 || pendingImages.length > 0 || drafts.length > 0 ? (
         <div className="flex flex-wrap gap-3">
+          {drafts.map((d, i) => (
+            <div key={d.key} className="w-36 shrink-0 space-y-1.5">
+              <input type="hidden" name="newImgLabel" value={d.label} />
+              <input type="hidden" name="newImgPrice" value={d.price} />
+              <input type="hidden" name="newImgOutOfStock" value={d.outOfStock ? "1" : ""} />
+              <input type="hidden" name="newImgStock" value={d.stock} />
+              <div className="relative h-36 w-36 rounded-md overflow-hidden border border-gray-200">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={d.previewUrl} alt="" className="h-full w-full object-cover" />
+                {i === 0 && (
+                  <span className="absolute bottom-1 left-1 rounded bg-brand-green px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                    Main photo
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => removeDraft(d.key)}
+                  aria-label="Remove photo"
+                  className="absolute top-1 right-1 h-6 w-6 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-brand-red"
+                >
+                  <X size={12} />
+                </button>
+                {drafts.length > 1 && (
+                  <div className="absolute bottom-1 right-1 flex gap-1">
+                    <button
+                      type="button"
+                      onClick={() => moveDraft(d.key, -1)}
+                      disabled={i === 0}
+                      aria-label="Move photo left"
+                      className="h-6 w-6 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black/80 disabled:opacity-30"
+                    >
+                      <ChevronLeft size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => moveDraft(d.key, 1)}
+                      disabled={i === drafts.length - 1}
+                      aria-label="Move photo right"
+                      className="h-6 w-6 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black/80 disabled:opacity-30"
+                    >
+                      <ChevronRight size={13} />
+                    </button>
+                  </div>
+                )}
+              </div>
+              <input
+                value={d.label}
+                onChange={(e) => updateDraft(d.key, { label: e.target.value })}
+                placeholder="Name (optional)"
+                aria-label="Photo name"
+                className="w-full border border-gray-300 rounded px-2 py-1 bg-gray-50 text-xs"
+              />
+              <input
+                type="number"
+                step="0.01"
+                min={0}
+                value={d.price}
+                onChange={(e) => updateDraft(d.key, { price: e.target.value })}
+                placeholder="Own price (optional)"
+                aria-label="Photo price"
+                className="w-full border border-gray-300 rounded px-2 py-1 bg-gray-50 text-xs"
+              />
+              <StockField value={d.stock} onChange={(v) => updateDraft(d.key, { stock: v })} />
+              <label className="flex items-center gap-1.5 text-xs text-gray-600">
+                <input
+                  type="checkbox"
+                  checked={d.outOfStock}
+                  onChange={(e) => updateDraft(d.key, { outOfStock: e.target.checked })}
+                  className="h-3.5 w-3.5 accent-brand-red"
+                />
+                Out of stock
+              </label>
+            </div>
+          ))}
           {images.map((img) => (
             <div key={img.id} className="w-36 shrink-0 space-y-1.5">
               <input type="hidden" name="imgId" value={img.id} />
@@ -195,6 +378,7 @@ function ProductImages({ initialImages, productId }: { initialImages: ImageRow[]
                 aria-label="Photo price"
                 className="w-full border border-gray-300 rounded px-2 py-1 bg-gray-50 text-xs"
               />
+              <StockField name="imgStock" defaultValue={img.stockQty != null ? String(img.stockQty) : ""} />
               <label className="flex items-center gap-1.5 text-xs text-gray-600">
                 <input
                   type="checkbox"
@@ -222,23 +406,32 @@ function ProductImages({ initialImages, productId }: { initialImages: ImageRow[]
       {error && <p className="text-xs text-brand-red">{error}</p>}
       <p className="text-[11px] text-gray-400">
         {productId
-          ? "Each photo can have its own name and price (leave price blank to use the unit price) and be marked out of stock. Click Save to apply."
-          : "After saving, you can give each photo its own name and price, or mark it out of stock."}
+          ? "Each photo can have its own name, price (blank = unit price) and stock (blank = not tracked). Stock goes down when a customer orders that photo and comes back if the order is cancelled. Click Save to apply."
+          : "Each photo can have its own name (e.g. a flavour or colour), price (blank = unit price) and stock (blank = not tracked). The first photo is the main one; use the arrows to reorder. Photos upload when you save."}
       </p>
 
       <div className="space-y-2 pt-1">
         <div>
           <label className="block text-xs font-medium text-gray-700 mb-1">Add photos from your computer</label>
-          <FileChooserInput
-            key={fileChooserKey}
-            ref={fileInputRef}
-            name="imageFile"
-            multiple
-            accept="image/jpeg,image/png,image/webp"
-            onChange={(e) => setPendingCount(e.target.files?.length ?? 0)}
-          />
-          {pendingCount > 0 && !productId && (
-            <p className="text-[11px] text-gray-400 mt-1">Added when you save.</p>
+          {productId ? (
+            <FileChooserInput
+              key={fileChooserKey}
+              ref={fileInputRef}
+              name="imageFile"
+              multiple
+              accept="image/jpeg,image/png,image/webp"
+            />
+          ) : (
+            <>
+              <FileChooserInput
+                key={fileChooserKey}
+                multiple
+                label={drafts.length ? "Add more photos" : "Choose photos"}
+                accept="image/jpeg,image/png,image/webp"
+                onChange={handlePickDrafts}
+              />
+              <input ref={draftFilesRef} type="file" name="imageFile" multiple hidden tabIndex={-1} />
+            </>
           )}
         </div>
         <p className="text-[11px] text-gray-400">or paste an image URL below to fetch it automatically</p>

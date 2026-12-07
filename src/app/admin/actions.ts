@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { saveUploadedImage, saveImageFile, saveImageFromUrl, removeUploadedImage } from "@/lib/image-upload";
 import { startVideoUpload, isOwnVideoUrl, removeVideo } from "@/lib/video-upload";
 import { isThemeColor } from "@/lib/theme";
+import { restoreVariantStock } from "@/lib/variant-stock";
 import { StockStatus, OrderStatus, Role, AccountStatus, Prisma } from "@prisma/client";
 import {
   isStaffRole,
@@ -104,15 +105,38 @@ function slugify(s: string) {
 // images are removed individually via removeProductImage. Returns the rows
 // that were added so callers can reflect them immediately in the UI.
 async function addProductImages(productId: string, formData: FormData) {
-  const files = formData.getAll("imageFile").filter((f): f is File => f instanceof File && f.size > 0);
+  // Optional per-photo details sent alongside the files (same order) by the
+  // new-product form, so each photo can be named/priced before first save.
+  const metaLabels = formData.getAll("newImgLabel").map(String);
+  const metaPrices = formData.getAll("newImgPrice").map(String);
+  const metaOutOfStock = formData.getAll("newImgOutOfStock").map(String);
+  const metaStock = formData.getAll("newImgStock").map(String);
+  const files = formData
+    .getAll("imageFile")
+    .map((f, i) => {
+      const priceRaw = metaPrices[i]?.trim() ?? "";
+      const price = priceRaw ? Number(priceRaw) : null;
+      return {
+        file: f,
+        meta: {
+          label: metaLabels[i]?.trim() || null,
+          price: price != null && Number.isFinite(price) && price >= 0 ? price : null,
+          outOfStock: metaOutOfStock[i] === "1",
+          stockQty: parseStockQty(metaStock[i]),
+        },
+      };
+    })
+    .filter((x): x is { file: File; meta: typeof x.meta } => x.file instanceof File && x.file.size > 0);
   const url = String(formData.get("imageUrl") ?? "").trim();
   const added: { id: string; imageUrl: string }[] = [];
 
   const last = await prisma.productImage.findFirst({ where: { productId }, orderBy: { sortOrder: "desc" } });
   let nextOrder = (last?.sortOrder ?? -1) + 1;
 
-  for (const file of files) {
-    const row = await prisma.productImage.create({ data: { productId, imageUrl: "", sortOrder: nextOrder++ } });
+  for (const { file, meta } of files) {
+    const row = await prisma.productImage.create({
+      data: { productId, imageUrl: "", sortOrder: nextOrder++, ...meta },
+    });
     try {
       const imageUrl = await saveImageFile("products", row.id, file);
       const updated = await prisma.productImage.update({ where: { id: row.id }, data: { imageUrl } });
@@ -214,10 +238,19 @@ function readVideoUrl(formData: FormData): string | null {
 
 // Saves the per-photo variant fields (name, price override, out of stock)
 // edited alongside each image tile in ProductForm.
+// Blank = stock not tracked for this photo (null); otherwise a whole number ≥ 0.
+function parseStockQty(raw: string | undefined): number | null {
+  const v = raw?.trim() ?? "";
+  if (!v) return null;
+  const n = Math.floor(Number(v));
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
 async function updateProductImageVariants(productId: string, formData: FormData) {
   const ids = formData.getAll("imgId") as string[];
   const labels = formData.getAll("imgLabel") as string[];
   const prices = formData.getAll("imgPrice") as string[];
+  const stocks = formData.getAll("imgStock") as string[];
   for (let i = 0; i < ids.length; i++) {
     const id = ids[i];
     if (!id) continue;
@@ -229,6 +262,7 @@ async function updateProductImageVariants(productId: string, formData: FormData)
         label: labels[i]?.trim() || null,
         price: price != null && Number.isFinite(price) && price >= 0 ? price : null,
         outOfStock: formData.get(`imgOutOfStock_${id}`) === "on",
+        stockQty: parseStockQty(stocks[i]),
       },
     });
   }
@@ -479,14 +513,17 @@ export async function updateOrderStatus(orderId: string, status: OrderStatus) {
     paymentDeadline = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
   }
 
-  await prisma.order.update({
-    where: { id: orderId },
-    data: {
-      status,
-      ...(paymentDeadline ? { paymentDeadline } : {}),
-      history: { create: { status, changedBy } },
-    },
+  await prisma.$transaction(async (tx) => {
+    // Guarded on the status we read, so a concurrent cancel can't return stock twice.
+    const res = await tx.order.updateMany({
+      where: { id: orderId, status: order.status },
+      data: { status, ...(paymentDeadline ? { paymentDeadline } : {}) },
+    });
+    if (res.count === 0) throw new Error("This order was just updated by someone else. Please refresh and try again.");
+    await tx.orderStatusHistory.create({ data: { orderId, status, changedBy } });
+    if (status === "CANCELLED") await restoreVariantStock(tx, [orderId]);
   });
+  if (status === "CANCELLED") updateTag("products");
 
   if (status === "COMPLETE") {
     await prisma.deliveryInfo.updateMany({

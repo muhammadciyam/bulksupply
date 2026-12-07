@@ -1,27 +1,8 @@
 import { PrismaClient, Role, AccountStatus, StockStatus, OrderStatus } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { slugify, syncCategoryTree } from "./category-tree";
 
 const prisma = new PrismaClient();
-
-const categories = [
-  "Dairy",
-  "Tea",
-  "Coffee & Instants",
-  "Beverages",
-  "Dates & Dried Fruits",
-  "Grains Cereals & Spreads",
-  "Confectionaries & Snacks",
-  "Canned Foods",
-  "Cooking & Baking",
-  "Personal Care",
-  "Sauces & Oils",
-  "Wipes & Diapers",
-  "Household & Others",
-];
-
-function slugify(s: string) {
-  return s.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
-}
 
 const products: {
   sku: string;
@@ -61,16 +42,7 @@ const products: {
 async function main() {
   console.log("Seeding Bulk Supply database...");
 
-  const categoryMap = new Map<string, string>();
-  for (let i = 0; i < categories.length; i++) {
-    const name = categories[i];
-    const cat = await prisma.category.upsert({
-      where: { name },
-      update: {},
-      create: { name, slug: slugify(name), sortOrder: i },
-    });
-    categoryMap.set(name, cat.id);
-  }
+  const categoryMap = await syncCategoryTree(prisma);
 
   for (const p of products) {
     const categoryId = categoryMap.get(p.category);

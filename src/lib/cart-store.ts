@@ -14,7 +14,14 @@ export type CartLine = {
   variantId?: string;
   variantLabel?: string | null;
   imageUrl?: string;
+  // Stock available for the chosen photo when it's tracked, as last seen on
+  // the storefront. Checkout re-checks against the live number.
+  maxQty?: number | null;
 };
+
+function clampQty(qty: number, max: number | null | undefined) {
+  return max != null ? Math.min(qty, max) : qty;
+}
 
 // Identifies a cart line: same product + unit + chosen photo.
 export type CartLineKey = Pick<CartLine, "productId" | "unitLabel" | "variantId">;
@@ -54,11 +61,15 @@ export const useCartStore = create<CartState>()(
           if (existing) {
             return {
               lines: state.lines.map((l) =>
-                l === existing ? { ...l, quantity: l.quantity + qty } : l
+                l === existing
+                  ? { ...l, maxQty: line.maxQty, quantity: clampQty(l.quantity + qty, line.maxQty) }
+                  : l
               ),
             };
           }
-          return { lines: [...state.lines, { ...line, quantity: qty }] };
+          const quantity = clampQty(qty, line.maxQty);
+          if (quantity <= 0) return state;
+          return { lines: [...state.lines, { ...line, quantity }] };
         }),
       removeLine: (key) =>
         set((state) => ({
@@ -67,7 +78,7 @@ export const useCartStore = create<CartState>()(
       setQuantity: (key, qty) =>
         set((state) => ({
           lines: state.lines
-            .map((l) => (isSameLine(l, key) ? { ...l, quantity: qty } : l))
+            .map((l) => (isSameLine(l, key) ? { ...l, quantity: clampQty(qty, l.maxQty) } : l))
             .filter((l) => l.quantity > 0),
         })),
       clear: () => set({ lines: [] }),

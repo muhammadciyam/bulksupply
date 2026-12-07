@@ -1,4 +1,5 @@
 import type { ProductCardData } from "@/components/ProductCard";
+import { isVariantOutOfStock } from "@/lib/variant-stock";
 
 // Shared (client-safe) storefront shapes and filtering. The same product list is
 // rendered by the server and cached in the browser, so both sides filter alike.
@@ -19,7 +20,7 @@ type ProductRow = {
   categoryId: string;
   videoUrl: string | null;
   units: { label: string; packSize: string; price: number }[];
-  images: { id: string; imageUrl: string; label: string | null; price: number | null; outOfStock: boolean }[];
+  images: { id: string; imageUrl: string; label: string | null; price: number | null; outOfStock: boolean; stockQty: number | null }[];
 };
 
 // Only public fields: never ship cost prices or other internal unit data to the browser.
@@ -37,7 +38,8 @@ export function toStorefrontProduct(p: ProductRow): StorefrontProduct {
       url: img.imageUrl,
       label: img.label,
       price: img.price,
-      outOfStock: img.outOfStock,
+      outOfStock: isVariantOutOfStock(img),
+      stockQty: img.stockQty,
     })),
   };
 }

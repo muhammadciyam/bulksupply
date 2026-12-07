@@ -142,7 +142,9 @@ export function CartDrawer() {
                         <span className="w-6 text-center text-xs">{l.quantity}</span>
                         <button
                           onClick={() => setQuantity(l, l.quantity + 1)}
-                          className="p-1 text-gray-500 hover:text-brand-green"
+                          disabled={l.maxQty != null && l.quantity >= l.maxQty}
+                          title={l.maxQty != null && l.quantity >= l.maxQty ? `Only ${l.maxQty} available` : undefined}
+                          className="p-1 text-gray-500 hover:text-brand-green disabled:opacity-30 disabled:hover:text-gray-500"
                         >
                           <Plus size={12} />
                         </button>

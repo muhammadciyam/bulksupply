@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { restoreVariantStock } from "@/lib/variant-stock";
 
 // Lazily evaluated: this app has no background job runner, so overdue
 // orders are cancelled the next time anyone loads an orders list rather
@@ -16,16 +17,24 @@ export async function expireOverduePayments() {
 
   if (overdue.length === 0) return;
 
-  await prisma.$transaction(
-    overdue.flatMap((o) => [
-      prisma.order.update({ where: { id: o.id }, data: { status: "CANCELLED" } }),
-      prisma.orderStatusHistory.create({
+  await prisma.$transaction(async (tx) => {
+    for (const o of overdue) {
+      // Guarded update: skip an order another request already cancelled, so stock is never returned twice.
+      const res = await tx.order.updateMany({
+        where: { id: o.id, status: "PAYMENT_PROCESSING" },
+        data: { status: "CANCELLED" },
+      });
+      if (res.count === 0) continue;
+      await tx.orderStatusHistory.create({
         data: {
           orderId: o.id,
           status: "CANCELLED",
           changedBy: "System (auto-cancel — no payment slip uploaded in time)",
         },
-      }),
-    ])
-  );
+      });
+      await restoreVariantStock(tx, [o.id]);
+    }
+  });
+  // No cache invalidation here: this runs during page renders, where Next
+  // forbids revalidateTag. The storefront product cache refreshes within 60s.
 }

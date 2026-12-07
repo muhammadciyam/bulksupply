@@ -1,6 +1,14 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { isVariantOutOfStock } from "@/lib/variant-stock";
+
+class OutOfStockError extends Error {}
+
+function variantName(productName: string, label: string | null) {
+  return `${productName}${label ? ` (${label})` : ""}`;
+}
 
 export async function POST(req: Request) {
   const session = await auth();
@@ -29,7 +37,16 @@ export async function POST(req: Request) {
     where: { id: { in: productIds } },
     include: { units: true, images: true },
   });
-  const items = [];
+  const items: {
+    productId: string;
+    unitLabel: string;
+    quantity: number;
+    unitPrice: number;
+    amount: number;
+    variantLabel: string | null;
+    variantImageUrl: string | null;
+    variantId: string | null;
+  }[] = [];
   for (const l of lines) {
     const product = products.find((p) => p.id === l.productId);
     const unit = product?.units.find((u) => u.label === l.unitLabel);
@@ -47,9 +64,9 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
-    if (variant?.outOfStock) {
+    if (variant && isVariantOutOfStock(variant)) {
       return NextResponse.json(
-        { error: `${product.name}${variant.label ? ` (${variant.label})` : ""} is out of stock. Please remove it from your cart.` },
+        { error: `${variantName(product.name, variant.label)} is out of stock. Please remove it from your cart.` },
         { status: 400 }
       );
     }
@@ -62,21 +79,62 @@ export async function POST(req: Request) {
       amount: unitPrice * quantity,
       variantLabel: variant?.label ?? null,
       variantImageUrl: variant?.imageUrl ?? null,
+      variantId: variant?.id ?? null,
     });
+  }
+
+  // Photos with tracked stock: the same photo may appear on several lines
+  // (different units), so check the combined quantity.
+  const demand = new Map<string, { qty: number; name: string; available: number }>();
+  for (const it of items) {
+    if (!it.variantId) continue;
+    const product = products.find((p) => p.id === it.productId)!;
+    const img = product.images.find((i) => i.id === it.variantId)!;
+    if (img.stockQty == null) continue;
+    const d = demand.get(img.id) ?? { qty: 0, name: variantName(product.name, img.label), available: img.stockQty };
+    d.qty += it.quantity;
+    demand.set(img.id, d);
+  }
+  for (const d of demand.values()) {
+    if (d.qty > d.available) {
+      return NextResponse.json(
+        { error: `Only ${d.available} of ${d.name} available. Please lower the quantity in your cart.` },
+        { status: 400 }
+      );
+    }
   }
 
   const orderNumber = String(200000 + Math.floor(Math.random() * 90000));
 
-  const order = await prisma.order.create({
-    data: {
-      orderNumber,
-      userId: session.user.id,
-      businessAccountId: businessAccountId || null,
-      customerReference: customerReference || null,
-      items: { create: items },
-      history: { create: [{ status: "RECEIVED" }] },
-    },
-  });
+  let order;
+  try {
+    order = await prisma.$transaction(async (tx) => {
+      // Conditional decrement: fails if someone else bought the stock first.
+      for (const [id, d] of demand) {
+        const res = await tx.productImage.updateMany({
+          where: { id, stockQty: { gte: d.qty } },
+          data: { stockQty: { decrement: d.qty } },
+        });
+        if (res.count === 0) throw new OutOfStockError(`${d.name} just sold out or has less stock left. Please check your cart.`);
+      }
+      return tx.order.create({
+        data: {
+          orderNumber,
+          userId: session.user.id,
+          businessAccountId: businessAccountId || null,
+          customerReference: customerReference || null,
+          items: { create: items },
+          history: { create: [{ status: "RECEIVED" }] },
+        },
+      });
+    });
+  } catch (err) {
+    if (err instanceof OutOfStockError) return NextResponse.json({ error: err.message }, { status: 409 });
+    throw err;
+  }
+
+  // Stock counts are shown on the storefront, so drop the cached product list now.
+  if (demand.size > 0) revalidateTag("products", { expire: 0 });
 
   return NextResponse.json({ orderNumber: order.orderNumber });
 }

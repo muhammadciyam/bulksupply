@@ -62,6 +62,7 @@ export default async function EditProductPage({
             label: img.label,
             price: img.price,
             outOfStock: img.outOfStock,
+            stockQty: img.stockQty,
           })),
           units: product.units.map((u) => ({
             id: u.id,

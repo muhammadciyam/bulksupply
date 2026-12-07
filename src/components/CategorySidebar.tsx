@@ -1,46 +1,61 @@
 import Link from "next/link";
+import { LayoutGrid } from "lucide-react";
 import { getCategories } from "@/lib/cached-data";
+import { categoryStyle } from "@/lib/category-style";
 
 export async function CategorySidebar({ activeSlug }: { activeSlug?: string }) {
   const categories = await getCategories();
   const topLevel = categories.filter((c) => !c.parentId);
 
+  const rowClass = (active: boolean) =>
+    `group flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm transition-colors ${
+      active ? "bg-brand-green/10 font-semibold text-brand-green" : "text-gray-700 hover:bg-gray-50 hover:text-brand-green"
+    }`;
+
   return (
-    <aside className="hidden md:block md:w-40 shrink-0">
-      <nav className="text-sm">
-        <Link
-          href="/"
-          className={`block py-2 font-semibold uppercase tracking-wide ${
-            !activeSlug ? "text-brand-green" : "text-gray-800 hover:text-brand-green"
-          }`}
-        >
-          All Categories
+    <aside className="hidden md:block md:w-52 lg:w-56 shrink-0 md:sticky md:top-24 md:self-start">
+      <nav
+        aria-label="Categories"
+        className="rounded-xl border border-gray-200 bg-white p-2 shadow-sm md:max-h-[calc(100vh-7rem)] md:overflow-y-auto"
+      >
+        <p className="px-2 pb-1.5 pt-1 text-[11px] font-semibold uppercase tracking-wider text-gray-400">Shop by category</p>
+        <Link href="/" className={rowClass(!activeSlug)} aria-current={!activeSlug ? "page" : undefined}>
+          <span
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+              !activeSlug ? "bg-brand-green text-white" : "bg-gray-100 text-gray-500"
+            }`}
+          >
+            <LayoutGrid size={16} />
+          </span>
+          All Products
         </Link>
-        <ul className="space-y-0.5">
+
+        <ul className="mt-1 space-y-0.5">
           {topLevel.map((c) => {
             const children = categories.filter((sub) => sub.parentId === c.id);
             const isActiveBranch = activeSlug === c.slug || children.some((sub) => sub.slug === activeSlug);
+            const { Icon, chip } = categoryStyle(c.name);
+            const active = activeSlug === c.slug;
             return (
               <li key={c.id}>
-                <Link
-                  href={`/?category=${c.slug}`}
-                  className={`block py-1.5 uppercase text-xs tracking-wide ${
-                    activeSlug === c.slug
-                      ? "text-brand-green font-semibold"
-                      : "text-gray-600 hover:text-brand-green"
-                  }`}
-                >
-                  {c.name}
+                <Link href={`/?category=${c.slug}`} className={rowClass(active)} aria-current={active ? "page" : undefined}>
+                  <span
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-transform group-hover:scale-105 ${chip}`}
+                  >
+                    <Icon size={16} />
+                  </span>
+                  <span className="leading-tight">{c.name}</span>
                 </Link>
                 {children.length > 0 && isActiveBranch && (
-                  <ul className="pl-3 space-y-0.5">
+                  <ul className="mb-1 ml-6 mt-0.5 space-y-0.5 border-l border-gray-100 pl-3">
                     {children.map((sub) => (
                       <li key={sub.id}>
                         <Link
                           href={`/?category=${sub.slug}`}
-                          className={`block py-1 uppercase text-[11px] tracking-wide ${
+                          aria-current={activeSlug === sub.slug ? "page" : undefined}
+                          className={`block rounded-md px-2 py-1 text-[13px] ${
                             activeSlug === sub.slug
-                              ? "text-brand-green font-semibold"
+                              ? "bg-brand-green/10 font-semibold text-brand-green"
                               : "text-gray-500 hover:text-brand-green"
                           }`}
                         >

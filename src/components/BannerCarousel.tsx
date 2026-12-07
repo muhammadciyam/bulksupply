@@ -34,7 +34,9 @@ function BannerTile({
     return () => clearInterval(id);
   }, [images.length]);
 
-  const image = images[imgIndex % (images.length || 1)];
+  // Admin-uploaded photos take priority; otherwise fall back to the built-in
+  // illustration for this banner's theme.
+  const image = images.length ? images[imgIndex % images.length] : slide.defaultImage;
 
   return (
     <div
@@ -50,7 +52,8 @@ function BannerTile({
             alt=""
             fill
             className="object-cover banner-anim-fade"
-            sizes="(max-width: 768px) 50vw, 25vw"
+            sizes="(max-width: 768px) 100vw, 25vw"
+            unoptimized={image.endsWith(".svg")}
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
         </>

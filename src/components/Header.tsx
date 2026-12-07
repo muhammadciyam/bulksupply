@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
-import { Search, ShoppingCart, UserCircle, Store, LogOut, LayoutDashboard } from "lucide-react";
+import { Search, X, ShoppingCart, UserCircle, Store, LogOut, LayoutDashboard } from "lucide-react";
 import { Logo } from "./Logo";
 import { AuthModal } from "./AuthModal";
 import { useCartStore } from "@/lib/cart-store";
@@ -12,14 +12,24 @@ import { isStaffRole, ROLE_LABELS, type StaffRole } from "@/lib/roles";
 
 type Account = { id: string; name: string; status: string };
 
-export function Header() {
+// Reports ?q= changes. Kept in its own Suspense boundary so reading search
+// params doesn't stop the rest of the header (or static pages) from prerendering.
+function SearchQuerySync({ onQuery }: { onQuery: (q: string) => void }) {
+  const q = useSearchParams().get("q") ?? "";
+  useEffect(() => onQuery(q), [q, onQuery]);
+  return null;
+}
+
+export function Header({ activeQuery = "" }: { activeQuery?: string }) {
   const { data: session, status } = useSession();
   const staffRole = isStaffRole(session?.user?.role) ? (session!.user!.role as StaffRole) : null;
   const router = useRouter();
   const [authOpen, setAuthOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(activeQuery);
+  const pathname = usePathname();
+  const lastPushed = useRef(activeQuery);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const totalItems = useCartStore((s) => s.totalItems());
@@ -53,25 +63,77 @@ export function Header() {
 
   const activeAccount = accounts.find((a) => a.id === activeAccountId) ?? accounts[0];
 
+  // Keep the search box in sync with ?q= (e.g. after back/forward or a category click).
+  const syncFromUrl = useCallback((q: string) => {
+    if (q.trim() === lastPushed.current.trim()) return;
+    lastPushed.current = q;
+    setQuery(q);
+  }, []);
+
+  function searchUrl(value: string) {
+    // Preserve the selected category while searching on the home page.
+    const params = new URLSearchParams(pathname === "/" ? window.location.search : "");
+    const trimmed = value.trim();
+    if (trimmed) params.set("q", trimmed);
+    else params.delete("q");
+    const qs = params.toString();
+    return qs ? `/?${qs}` : "/";
+  }
+
+  // Shortlist products live as the user types on the home page. The product
+  // grid filters the catalogue saved on the device, so only the URL needs to
+  // change (no server round trip).
+  useEffect(() => {
+    if (pathname !== "/") return;
+    if (query.trim() === lastPushed.current.trim()) return;
+    const t = setTimeout(() => {
+      lastPushed.current = query;
+      window.history.replaceState(null, "", searchUrl(query));
+    }, 150);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, pathname]);
+
   function handleSearch(e: React.FormEvent) {
     e.preventDefault();
-    router.push(query ? `/?q=${encodeURIComponent(query)}` : "/");
+    lastPushed.current = query;
+    if (pathname === "/") window.history.replaceState(null, "", searchUrl(query));
+    else router.push(searchUrl(query));
   }
+
+  const searchInputProps = {
+    value: query,
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setQuery(e.target.value),
+    placeholder: "Search your products from here",
+    className: "bg-transparent outline-none text-sm w-full",
+    type: "search" as const,
+    enterKeyHint: "search" as const,
+  };
+
+  const clearButton = query && (
+    <button
+      type="button"
+      onClick={() => setQuery("")}
+      aria-label="Clear search"
+      className="text-gray-400 hover:text-gray-600 shrink-0"
+    >
+      <X size={16} />
+    </button>
+  );
 
   return (
     <>
+      <Suspense fallback={null}>
+        <SearchQuerySync onQuery={syncFromUrl} />
+      </Suspense>
       <header className="border-b border-gray-200 bg-white sticky top-0 z-40">
         <div className="max-w-[1600px] mx-auto px-3 sm:px-4 py-2.5 sm:py-3 flex items-center gap-2 sm:gap-4">
           <Logo />
           <form onSubmit={handleSearch} className="flex-1 hidden md:flex">
             <div className="w-full flex items-center bg-gray-100 rounded-md px-3 py-2 gap-2">
               <Search size={16} className="text-gray-400" />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search your products from here"
-                className="bg-transparent outline-none text-sm w-full"
-              />
+              <input {...searchInputProps} />
+              {clearButton}
             </div>
           </form>
           <div className="flex items-center gap-1.5 sm:gap-2 ml-auto relative" ref={menuRef}>
@@ -177,12 +239,8 @@ export function Header() {
         <form onSubmit={handleSearch} className="md:hidden px-3 pb-2.5">
           <div className="w-full flex items-center bg-gray-100 rounded-md px-3 py-2 gap-2">
             <Search size={16} className="text-gray-400 shrink-0" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search your products from here"
-              className="bg-transparent outline-none text-sm w-full"
-            />
+            <input {...searchInputProps} />
+            {clearButton}
           </div>
         </form>
       </header>

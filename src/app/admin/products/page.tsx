@@ -1,12 +1,11 @@
 import Link from "next/link";
-import Image from "next/image";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { Plus, Package } from "lucide-react";
-import { formatMVR, STOCK_BADGE } from "@/lib/format";
+import { ChevronDown, Plus } from "lucide-react";
 import { isStaffRole, canManageCatalog } from "@/lib/roles";
 import { CategoryManager } from "./CategoryManager";
+import { ProductList, type ProductRow } from "./ProductList";
 
 export default async function AdminProductsPage() {
   const session = await auth();
@@ -20,6 +19,7 @@ export default async function AdminProductsPage() {
         units: true,
         inventory: true,
         images: { orderBy: { sortOrder: "asc" }, take: 1 },
+        _count: { select: { images: true } },
       },
       orderBy: { createdAt: "desc" },
     }),
@@ -31,7 +31,7 @@ export default async function AdminProductsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl font-bold text-brand-navy">Products</h1>
         <Link
           href="/admin/products/new"
@@ -41,74 +41,46 @@ export default async function AdminProductsPage() {
         </Link>
       </div>
 
-      <CategoryManager
-        initialCategories={categories.map((c) => ({
-          id: c.id,
-          name: c.name,
-          productCount: c._count.products,
-          parentId: c.parentId,
-        }))}
-      />
+      <details className="group rounded-lg border border-gray-200 bg-white">
+        <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-medium text-gray-700 [&::-webkit-details-marker]:hidden">
+          <span>
+            Categories <span className="text-gray-400">({categories.length})</span>
+          </span>
+          <ChevronDown size={16} className="text-gray-400 transition-transform group-open:rotate-180" />
+        </summary>
+        {/* CategoryManager brings its own card + heading; flatten them inside this panel */}
+        <div className="border-t border-gray-100 [&>div]:rounded-none [&>div]:border-0 [&>div>h2]:hidden">
+          <CategoryManager
+            initialCategories={categories.map((c) => ({
+              id: c.id,
+              name: c.name,
+              productCount: c._count.products,
+              parentId: c.parentId,
+            }))}
+          />
+        </div>
+      </details>
 
-      <div className="bg-white border border-gray-200 rounded-lg overflow-x-auto">
-        <table className="w-full text-sm min-w-[720px]">
-          <thead>
-            <tr className="text-left text-gray-400 text-xs border-b border-gray-100">
-              <th className="font-normal px-4 py-3">Product</th>
-              <th className="font-normal px-4 py-3">Category</th>
-              <th className="font-normal px-4 py-3">Price</th>
-              <th className="font-normal px-4 py-3">Stock</th>
-              <th className="font-normal px-4 py-3">Status</th>
-              <th className="font-normal px-4 py-3"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {products.map((p) => {
-              const badge = STOCK_BADGE[p.stockStatus];
-              return (
-                <tr key={p.id} className="border-b border-gray-50 hover:bg-gray-50">
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-3">
-                      <div className="relative h-10 w-10 rounded bg-gray-50 border border-gray-100 flex items-center justify-center overflow-hidden shrink-0">
-                        {p.images[0] ? (
-                          <Image src={p.images[0].imageUrl} alt="" fill className="object-cover" sizes="40px" />
-                        ) : (
-                          <Package className="text-gray-300" size={18} strokeWidth={1.2} />
-                        )}
-                      </div>
-                      <div>
-                        <p className="font-medium text-gray-800">{p.name}</p>
-                        <p className="text-xs text-gray-400">{p.sku}</p>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-gray-600">{p.category.name}</td>
-                  <td className="px-4 py-3 text-gray-600">
-                    {p.units[0] ? `MVR ${formatMVR(p.units[0].price)} / ${p.units[0].label}` : "-"}
-                  </td>
-                  <td className="px-4 py-3 text-gray-600">{p.inventory?.quantityOnHand ?? "-"}</td>
-                  <td className="px-4 py-3">
-                    {badge?.label ? (
-                      <span className={`text-[10px] font-bold px-2 py-1 rounded ${badge.className}`}>
-                        {badge.label}
-                      </span>
-                    ) : (
-                      <span className="text-[10px] font-bold px-2 py-1 rounded bg-gray-100 text-gray-500">
-                        In Stock
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <Link href={`/admin/products/${p.id}`} className="text-brand-green text-xs font-medium">
-                      Edit
-                    </Link>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <ProductList
+        categories={categories.map((c) => ({ id: c.id, name: c.name }))}
+        products={products.map((p): ProductRow => {
+          const unit = p.units.find((u) => u.isDefault) ?? p.units[0];
+          return {
+            id: p.id,
+            name: p.name,
+            sku: p.sku,
+            categoryId: p.categoryId,
+            categoryName: p.category.name,
+            imageUrl: p.images[0]?.imageUrl ?? null,
+            imageCount: p._count.images,
+            price: unit?.price ?? null,
+            unitLabel: unit?.label ?? null,
+            unitCount: p.units.length,
+            stock: p.inventory?.quantityOnHand ?? null,
+            stockStatus: p.stockStatus,
+          };
+        })}
+      />
     </div>
   );
 }

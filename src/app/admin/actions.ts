@@ -532,6 +532,7 @@ export async function verifyPaymentSlip(orderId: string) {
   });
 
   revalidatePath(`/admin/orders/${orderId}`);
+  revalidatePath("/admin/payments");
   revalidatePath("/account/orders");
 }
 
@@ -548,6 +549,7 @@ export async function rejectPaymentSlip(orderId: string, reason: string) {
   });
 
   revalidatePath(`/admin/orders/${orderId}`);
+  revalidatePath("/admin/payments");
   revalidatePath("/account/orders");
 }
 
@@ -580,6 +582,7 @@ export async function generateInvoice(orderId: string) {
 
   revalidatePath(`/admin/orders/${orderId}`);
   revalidatePath("/admin/orders");
+  revalidatePath("/admin/payments");
   revalidatePath("/account/orders");
 }
 

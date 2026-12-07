@@ -56,16 +56,17 @@ export function StatusControls({
     <div className="space-y-4">
       {!isCancelled && (
         <div className="overflow-x-auto -mx-1 px-1">
-          <div className="flex items-center min-w-[640px]">
+          {/* Phones: vertical list of steps; wider screens: horizontal stepper */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:min-w-[640px]">
             {ORDER_STEPS.map((step, i) => {
               const allowed = allowedStatuses.includes(step.key as OrderStatus);
               return (
-                <div key={step.key} className="flex items-center flex-1 last:flex-none">
+                <div key={step.key} className="flex flex-col sm:flex-row sm:items-center sm:flex-1 sm:last:flex-none">
                   <button
                     type="button"
                     disabled={pending || !allowed || isComplete}
                     onClick={() => setStatus(step.key as OrderStatus)}
-                    className={`flex flex-col items-center gap-1 group ${
+                    className={`flex flex-row sm:flex-col items-center gap-3 sm:gap-1 py-1 sm:py-0 group ${
                       allowed && !isComplete ? "" : "cursor-not-allowed opacity-60"
                     }`}
                     title={
@@ -85,10 +86,10 @@ export function StatusControls({
                     >
                       {i <= stepIndex ? <Check size={15} /> : !allowed ? <Lock size={11} className="text-gray-400" /> : ""}
                     </div>
-                    <span className="text-[10px] text-gray-500 text-center w-20">{step.label}</span>
+                    <span className="text-sm sm:text-[10px] text-gray-700 sm:text-gray-500 text-left sm:text-center sm:w-20">{step.label}</span>
                   </button>
                   {i < ORDER_STEPS.length - 1 && (
-                    <div className={`h-0.5 flex-1 ${i < stepIndex ? "bg-brand-green" : "bg-gray-200"}`} />
+                    <div className={`ml-[15px] h-3 w-0.5 sm:ml-0 sm:h-0.5 sm:w-auto sm:flex-1 ${i < stepIndex ? "bg-brand-green" : "bg-gray-200"}`} />
                   )}
                 </div>
               );
@@ -97,16 +98,16 @@ export function StatusControls({
         </div>
       )}
       {error && <p className="text-xs text-brand-red">{error}</p>}
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <p className="text-xs text-gray-400">
-          {isComplete ? "This order is complete and can no longer be changed." : "Click a step to update order status."}
+          {isComplete ? "This order is complete and can no longer be changed." : "Tap a step to update order status."}
         </p>
         {isCancelled && <span className="text-xs text-brand-red font-semibold ml-auto">This order is cancelled</span>}
         {canCancel && (
           <button
             onClick={() => setStatus("CANCELLED" as OrderStatus)}
             disabled={pending}
-            className="text-xs text-brand-red font-medium ml-auto"
+            className="text-xs text-brand-red font-medium ml-auto rounded-lg border border-red-200 px-3 py-1.5 hover:bg-red-50"
           >
             Cancel Order
           </button>

@@ -18,6 +18,9 @@ import {
   UserCog,
   Settings,
   FileText,
+  Wallet,
+  ChartColumn,
+  ClipboardList,
 } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { ROLE_LABELS, canVerifyPayment, type StaffRole } from "@/lib/roles";
@@ -29,6 +32,9 @@ const NAV: { href: string; label: string; icon: typeof LayoutDashboard; roles: S
   { href: "/admin/inventory", label: "Inventory", icon: Boxes, roles: ["ADMIN", "CASHIER"] },
   { href: "/admin/purchases", label: "Purchase Invoices", icon: FileText, roles: ["ADMIN", "CASHIER"] },
   { href: "/admin/orders", label: "Orders & Delivery", icon: Truck, roles: ["ADMIN", "CASHIER", "DELIVERY"] },
+  { href: "/admin/payments", label: "Payment Slips", icon: Wallet, roles: ["ADMIN", "CASHIER"] },
+  { href: "/admin/reports/sales", label: "Sales Report", icon: ChartColumn, roles: ["ADMIN"] },
+  { href: "/admin/reports/inventory", label: "Inventory Report", icon: ClipboardList, roles: ["ADMIN", "CASHIER"] },
   { href: "/admin/accounts", label: "Customer Accounts", icon: Building2, roles: ["ADMIN"] },
   { href: "/admin/staff", label: "Staff", icon: Users, roles: ["ADMIN"] },
   { href: "/admin/settings", label: "Settings", icon: Settings, roles: ["ADMIN"] },

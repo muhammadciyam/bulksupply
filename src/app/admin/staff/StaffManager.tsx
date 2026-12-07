@@ -98,50 +98,62 @@ export function StaffManager({
         <table className="w-full text-sm">
           <thead>
             <tr className="text-left text-gray-400 text-xs border-b border-gray-100">
-              <th className="font-normal px-4 py-3">Name</th>
-              <th className="font-normal px-4 py-3">Contact</th>
-              <th className="font-normal px-4 py-3">Role</th>
-              <th className="font-normal px-4 py-3"></th>
+              <th className="font-normal px-3 py-2.5 sm:px-4">Name</th>
+              <th className="hidden font-normal px-4 py-2.5 sm:table-cell">Contact</th>
+              <th className="font-normal px-3 py-2.5 sm:px-4">Role</th>
+              <th className="font-normal px-3 py-2.5 sm:px-4"></th>
             </tr>
           </thead>
           <tbody>
             {members.map((m) => (
               <tr key={m.id} className={`border-b border-gray-50 ${m.isActive ? "" : "opacity-50"}`}>
-                <td className="px-4 py-3 font-medium text-gray-800">{m.name}</td>
-                <td className="px-4 py-3 text-gray-500 text-xs">
+                <td className="px-3 py-3 sm:px-4">
+                  <p className="font-medium text-gray-800">{m.name}</p>
+                  {/* On phones the contact column is hidden, so show it here */}
+                  <p className="break-all text-xs text-gray-400 sm:hidden">
+                    {m.email}
+                    <br />
+                    {m.phone}
+                  </p>
+                </td>
+                <td className="hidden px-4 py-3 text-xs text-gray-500 sm:table-cell">
                   {m.email}
                   <br />
                   {m.phone}
                 </td>
-                <td className="px-4 py-3 space-x-1.5">
-                  <span className={`text-[10px] font-bold px-2 py-1 rounded ${ROLE_BADGE[m.role]}`}>
-                    {m.roleLabel}
-                  </span>
-                  {!m.isActive && (
-                    <span className="text-[10px] font-bold px-2 py-1 rounded bg-gray-100 text-gray-500">
-                      Inactive
+                <td className="px-3 py-3 sm:px-4">
+                  <div className="flex flex-wrap gap-1.5">
+                    <span className={`whitespace-nowrap text-[10px] font-bold px-2 py-1 rounded ${ROLE_BADGE[m.role]}`}>
+                      {m.roleLabel}
                     </span>
-                  )}
+                    {!m.isActive && (
+                      <span className="text-[10px] font-bold px-2 py-1 rounded bg-gray-100 text-gray-500">
+                        Inactive
+                      </span>
+                    )}
+                  </div>
                 </td>
-                <td className="px-4 py-3 text-right">
+                <td className="px-3 py-3 text-right sm:px-4">
                   {m.id !== currentUserId &&
                     (m.isActive ? (
                       <button
                         onClick={() => handleDeactivate(m.id)}
                         disabled={pending}
-                        className="text-gray-300 hover:text-brand-red"
+                        className="rounded-lg p-2 text-gray-300 hover:bg-red-50 hover:text-brand-red"
                         title="Deactivate"
+                        aria-label={`Deactivate ${m.name}`}
                       >
-                        <Trash2 size={15} />
+                        <Trash2 size={16} />
                       </button>
                     ) : (
                       <button
                         onClick={() => handleReactivate(m.id)}
                         disabled={pending}
-                        className="text-gray-400 hover:text-brand-green"
+                        className="rounded-lg p-2 text-gray-400 hover:bg-green-50 hover:text-brand-green"
                         title="Reactivate"
+                        aria-label={`Reactivate ${m.name}`}
                       >
-                        <RotateCcw size={15} />
+                        <RotateCcw size={16} />
                       </button>
                     ))}
                 </td>
@@ -154,7 +166,7 @@ export function StaffManager({
       <form
         ref={formRef}
         action={handleCreate}
-        className="bg-white border border-gray-200 rounded-lg p-6 space-y-4"
+        className="bg-white border border-gray-200 rounded-lg p-4 sm:p-6 space-y-4"
       >
         <h2 className="text-sm font-semibold text-gray-700 flex items-center gap-2">
           <UserPlus size={16} /> Add Staff Member
@@ -164,38 +176,38 @@ export function StaffManager({
             name="firstName"
             placeholder="First Name"
             required
-            className="border border-gray-300 rounded px-3 py-2 bg-gray-50 text-sm"
+            className="border border-gray-300 rounded px-3 py-2 bg-gray-50 text-base sm:text-sm"
           />
           <input
             name="lastName"
             placeholder="Last Name"
             required
-            className="border border-gray-300 rounded px-3 py-2 bg-gray-50 text-sm"
+            className="border border-gray-300 rounded px-3 py-2 bg-gray-50 text-base sm:text-sm"
           />
           <input
             name="email"
             type="email"
             placeholder="Email"
             required
-            className="border border-gray-300 rounded px-3 py-2 bg-gray-50 text-sm"
+            className="border border-gray-300 rounded px-3 py-2 bg-gray-50 text-base sm:text-sm"
           />
           <input
             name="phone"
             placeholder="Contact Number"
             required
-            className="border border-gray-300 rounded px-3 py-2 bg-gray-50 text-sm"
+            className="border border-gray-300 rounded px-3 py-2 bg-gray-50 text-base sm:text-sm"
           />
           <input
             name="password"
             type="password"
             placeholder="Temporary Password"
             required
-            className="border border-gray-300 rounded px-3 py-2 bg-gray-50 text-sm"
+            className="border border-gray-300 rounded px-3 py-2 bg-gray-50 text-base sm:text-sm"
           />
           <select
             name="role"
             defaultValue="CASHIER"
-            className="border border-gray-300 rounded px-3 py-2 bg-gray-50 text-sm"
+            className="border border-gray-300 rounded px-3 py-2 bg-gray-50 text-base sm:text-sm"
           >
             <option value="CASHIER">Cashier</option>
             <option value="DELIVERY">Godown / Delivery Staff</option>

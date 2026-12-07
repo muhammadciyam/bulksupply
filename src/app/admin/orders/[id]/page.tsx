@@ -45,19 +45,19 @@ export default async function AdminOrderDetailPage({
     : [];
 
   return (
-    <div className="space-y-6 max-w-4xl">
-      <div className="flex items-center justify-between">
+    <div className="space-y-4 sm:space-y-6 max-w-4xl">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl font-bold text-brand-navy">Order #{order.orderNumber}</h1>
         <span className="text-xs text-gray-400">{formatDate(order.createdAt)}</span>
       </div>
 
-      <div className="bg-white border border-gray-200 rounded-lg p-6 grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
+      <div className="bg-white border border-gray-200 rounded-lg p-4 sm:p-6 grid grid-cols-2 sm:grid-cols-3 gap-4 text-sm">
         <div>
           <p className="text-gray-400 text-xs">Customer</p>
           <p className="text-gray-800">
             {order.user.firstName} {order.user.lastName}
           </p>
-          <p className="text-gray-500 text-xs">{order.user.phone}</p>
+          <a href={`tel:${order.user.phone}`} className="text-brand-green text-xs">{order.user.phone}</a>
         </div>
         <div>
           <p className="text-gray-400 text-xs">Business Account</p>
@@ -69,7 +69,7 @@ export default async function AdminOrderDetailPage({
         </div>
       </div>
 
-      <div className="bg-white border border-gray-200 rounded-lg p-6">
+      <div className="bg-white border border-gray-200 rounded-lg p-4 sm:p-6">
         <h2 className="text-sm font-semibold text-gray-700 mb-4">Order Status</h2>
         <StatusControls
           orderId={order.id}
@@ -79,7 +79,7 @@ export default async function AdminOrderDetailPage({
       </div>
 
       {(canVerifyPayment(role) || order.paymentSlip || order.invoice) && (
-        <div className="bg-white border border-gray-200 rounded-lg p-6">
+        <div className="bg-white border border-gray-200 rounded-lg p-4 sm:p-6">
           <h2 className="text-sm font-semibold text-gray-700 mb-4">Payment &amp; Invoice</h2>
           <PaymentPanel
             orderId={order.id}
@@ -113,7 +113,7 @@ export default async function AdminOrderDetailPage({
         </div>
       )}
 
-      <div className="bg-white border border-gray-200 rounded-lg p-6">
+      <div className="bg-white border border-gray-200 rounded-lg p-4 sm:p-6">
         <h2 className="text-sm font-semibold text-gray-700 mb-3">Assigned Driver</h2>
         {canAssignDelivery(role) ? (
           <AssignDriver
@@ -129,14 +129,14 @@ export default async function AdminOrderDetailPage({
         )}
       </div>
 
-      <div className="bg-white border border-gray-200 rounded-lg p-6">
+      <div className="bg-white border border-gray-200 rounded-lg p-4 sm:p-6">
         <h2 className="text-sm font-semibold text-gray-700 mb-3">Items</h2>
         <table className="w-full text-sm">
           <thead>
             <tr className="text-left text-gray-400 text-xs border-b border-gray-100">
               <th className="font-normal pb-2">Item</th>
               <th className="font-normal pb-2 text-right">Qty</th>
-              <th className="font-normal pb-2 text-right">Unit</th>
+              <th className="hidden font-normal pb-2 text-right sm:table-cell">Unit</th>
               <th className="font-normal pb-2 text-right">Amount</th>
             </tr>
           </thead>
@@ -159,16 +159,19 @@ export default async function AdminOrderDetailPage({
                     </div>
                   </div>
                 </td>
-                <td className="py-2 text-right">{it.quantity}</td>
-                <td className="py-2 text-right">{it.unitLabel}</td>
-                <td className="py-2 text-right">{formatMVR(it.amount)}</td>
+                <td className="whitespace-nowrap py-2 pl-2 text-right">
+                  {it.quantity}
+                  <span className="block text-xs text-gray-400 sm:hidden">{it.unitLabel}</span>
+                </td>
+                <td className="hidden py-2 text-right sm:table-cell">{it.unitLabel}</td>
+                <td className="whitespace-nowrap py-2 pl-2 text-right">{formatMVR(it.amount)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
 
-      <form action={upsertDeliveryWithId} className="bg-white border border-gray-200 rounded-lg p-6 space-y-4">
+      <form action={upsertDeliveryWithId} className="bg-white border border-gray-200 rounded-lg p-4 sm:p-6 space-y-4">
         <h2 className="text-sm font-semibold text-gray-700">Delivery</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
@@ -223,7 +226,7 @@ export default async function AdminOrderDetailPage({
         </SubmitButton>
       </form>
 
-      <div className="bg-white border border-gray-200 rounded-lg p-6">
+      <div className="bg-white border border-gray-200 rounded-lg p-4 sm:p-6">
         <h2 className="text-sm font-semibold text-gray-700 mb-3">Status History</h2>
         <div className="space-y-2">
           {order.history.map((h) => (

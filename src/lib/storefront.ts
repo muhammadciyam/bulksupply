@@ -1,0 +1,73 @@
+import type { ProductCardData } from "@/components/ProductCard";
+
+// Shared (client-safe) storefront shapes and filtering. The same product list is
+// rendered by the server and cached in the browser, so both sides filter alike.
+
+export type StorefrontProduct = ProductCardData & { categoryId: string };
+export type StorefrontCategory = { id: string; slug: string; parentId: string | null };
+
+export type StorefrontSnapshot = {
+  products: StorefrontProduct[];
+  categories: StorefrontCategory[];
+};
+
+type ProductRow = {
+  id: string;
+  name: string;
+  sku: string;
+  stockStatus: string;
+  categoryId: string;
+  videoUrl: string | null;
+  units: { label: string; packSize: string; price: number }[];
+  images: { id: string; imageUrl: string; label: string | null; price: number | null; outOfStock: boolean }[];
+};
+
+// Only public fields: never ship cost prices or other internal unit data to the browser.
+export function toStorefrontProduct(p: ProductRow): StorefrontProduct {
+  return {
+    id: p.id,
+    name: p.name,
+    sku: p.sku,
+    stockStatus: p.stockStatus,
+    categoryId: p.categoryId,
+    videoUrl: p.videoUrl,
+    units: p.units.map((u) => ({ label: u.label, packSize: u.packSize, price: u.price })),
+    images: p.images.map((img) => ({
+      id: img.id,
+      url: img.imageUrl,
+      label: img.label,
+      price: img.price,
+      outOfStock: img.outOfStock,
+    })),
+  };
+}
+
+export function searchTerms(q: string | null | undefined): string[] {
+  return (q ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+}
+
+// Every word must appear in the name or SKU, case-insensitive, in any order.
+export function matchesSearch(p: { name: string; sku: string }, terms: string[]): boolean {
+  if (terms.length === 0) return true;
+  const name = p.name.toLowerCase();
+  const sku = p.sku.toLowerCase();
+  return terms.every((t) => name.includes(t) || sku.includes(t));
+}
+
+// The category ids a slug covers: a parent category includes its subcategories.
+// Returns null for "all categories" and an empty set for an unknown slug.
+export function categoryIdsFor(slug: string | null | undefined, categories: StorefrontCategory[]): Set<string> | null {
+  if (!slug) return null;
+  const matched = categories.find((c) => c.slug === slug);
+  if (!matched) return new Set();
+  return new Set([matched.id, ...categories.filter((c) => c.parentId === matched.id).map((c) => c.id)]);
+}
+
+export function filterProducts(
+  snapshot: StorefrontSnapshot,
+  { q, category }: { q?: string | null; category?: string | null }
+): StorefrontProduct[] {
+  const terms = searchTerms(q);
+  const ids = categoryIdsFor(category, snapshot.categories);
+  return snapshot.products.filter((p) => (!ids || ids.has(p.categoryId)) && matchesSearch(p, terms));
+}

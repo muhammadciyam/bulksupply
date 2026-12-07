@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { auth } from "@/auth";
-import { isStaffRole } from "@/lib/roles";
+import { isStaffRole, canVerifyPayment } from "@/lib/roles";
+import { prisma } from "@/lib/prisma";
 import { AdminShell } from "./AdminShell";
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
@@ -10,8 +11,16 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     return <>{children}</>;
   }
 
+  const pendingSlips = canVerifyPayment(session.user.role)
+    ? await prisma.paymentSlip.count({ where: { status: "PENDING" } })
+    : 0;
+
   return (
-    <AdminShell userName={session.user.name ?? "Staff"} role={session.user.role}>
+    <AdminShell
+      userName={session.user.name ?? "Staff"}
+      role={session.user.role}
+      badges={{ "/admin/payments": pendingSlips }}
+    >
       {children}
     </AdminShell>
   );

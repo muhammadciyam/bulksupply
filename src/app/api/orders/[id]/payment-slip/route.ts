@@ -105,6 +105,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   revalidatePath("/account/orders");
   revalidatePath(`/admin/orders/${order.id}`);
   revalidatePath("/admin/orders");
+  revalidatePath("/admin/payments");
 
   return NextResponse.json({ ok: true });
 }

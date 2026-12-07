@@ -44,10 +44,12 @@ export function AdminShell({
   children,
   userName,
   role,
+  badges = {},
 }: {
   children: React.ReactNode;
   userName: string;
   role: StaffRole;
+  badges?: Record<string, number>;
 }) {
   const pathname = usePathname();
   const items = NAV.filter((item) => item.roles.includes(role));
@@ -97,7 +99,12 @@ export function AdminShell({
                 }`}
               >
                 <Icon size={17} />
-                {item.label}
+                <span className="flex-1">{item.label}</span>
+                {(badges[item.href] ?? 0) > 0 && (
+                  <span className="rounded-full bg-amber-400 px-1.5 text-[10px] leading-4 font-bold text-green-950">
+                    {badges[item.href]}
+                  </span>
+                )}
               </Link>
             );
           })}

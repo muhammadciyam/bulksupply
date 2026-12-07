@@ -10,6 +10,13 @@ export function Providers({ children }: { children: React.ReactNode }) {
     useCartStore.persist.rehydrate();
   }, []);
 
+  // Save images and build files on the device (see public/sw.js). Production
+  // only, so local development always shows fresh files.
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
+    navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" }).catch(() => {});
+  }, []);
+
   return (
     <SessionProvider>
       {children}

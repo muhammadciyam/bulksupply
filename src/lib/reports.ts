@@ -361,11 +361,27 @@ export async function getInventoryReport() {
 
 export const SLIP_STATUSES: PaymentSlipStatus[] = ["PENDING", "VERIFIED", "REJECTED"];
 
-export async function getPaymentSlips(opts: { status?: string; q?: string; range: ReportRange }) {
-  const status = SLIP_STATUSES.includes(opts.status as PaymentSlipStatus) ? (opts.status as PaymentSlipStatus) : null;
+export type SlipSource = "customer" | "staff";
+
+/**
+ * A staff upload is verified in the same write that stores it, so its
+ * verifiedAt equals uploadedAt to the millisecond. Anything else came from
+ * the customer's own account.
+ */
+function slipSource(s: { uploadedAt: Date; verifiedAt: Date | null }): SlipSource {
+  return s.verifiedAt && s.verifiedAt.getTime() === s.uploadedAt.getTime() ? "staff" : "customer";
+}
+
+export type SlipRow = Awaited<ReturnType<typeof getPaymentSlips>>["rows"][number];
+
+export async function getPaymentSlips(opts: { status?: string; q?: string; source?: string; range: ReportRange }) {
+  // No status param = the review queue (pending). "all" shows everything.
+  const statusParam = opts.status ?? "PENDING";
+  const status = SLIP_STATUSES.includes(statusParam as PaymentSlipStatus) ? (statusParam as PaymentSlipStatus) : null;
+  const source: SlipSource | null = opts.source === "customer" || opts.source === "staff" ? opts.source : null;
   const q = opts.q?.trim();
 
-  const base: Prisma.PaymentSlipWhereInput = {
+  const where: Prisma.PaymentSlipWhereInput = {
     uploadedAt: dateFilter(opts.range),
     ...(q
       ? {
@@ -382,52 +398,109 @@ export async function getPaymentSlips(opts: { status?: string; q?: string; range
       : {}),
   };
 
-  const [slips, counts] = await Promise.all([
-    prisma.paymentSlip.findMany({
-      where: status ? { ...base, status } : base,
-      orderBy: { uploadedAt: "desc" },
-      include: { order: { include: { user: true, businessAccount: true, items: true, invoice: true } } },
+  const slips = await prisma.paymentSlip.findMany({
+    where,
+    orderBy: { uploadedAt: "desc" },
+    include: {
+      order: {
+        include: {
+          user: true,
+          businessAccount: true,
+          invoice: true,
+          items: { include: { product: { select: { name: true } } } },
+        },
+      },
+    },
+  });
+
+  const orderIds = slips.map((s) => s.orderId);
+  const userIds = [...new Set(slips.map((s) => s.order.userId))];
+  const [uploadEvents, customerHistory] = await Promise.all([
+    // Every upload (first or re-upload) raises one notification, so this is the attempt count.
+    prisma.notification.groupBy({
+      by: ["orderId"],
+      _count: true,
+      where: { type: "PAYMENT_SLIP_UPLOADED", orderId: { in: orderIds } },
     }),
-    prisma.paymentSlip.groupBy({ by: ["status"], _count: true, where: base }),
+    prisma.paymentSlip.findMany({
+      where: { order: { userId: { in: userIds } } },
+      select: { status: true, order: { select: { userId: true } } },
+    }),
   ]);
+  const attempts = new Map(uploadEvents.map((e) => [e.orderId, e._count]));
+  const history = new Map<string, { verified: number; rejected: number }>();
+  for (const h of customerHistory) {
+    const x = history.get(h.order.userId) ?? { verified: 0, rejected: 0 };
+    if (h.status === "VERIFIED") x.verified += 1;
+    if (h.status === "REJECTED") x.rejected += 1;
+    history.set(h.order.userId, x);
+  }
 
-  const countOf = (s: PaymentSlipStatus) => counts.find((c) => c.status === s)?._count ?? 0;
+  const now = Date.now();
+  const all = slips.map((s) => {
+    const src = slipSource(s);
+    return {
+      id: s.id,
+      orderId: s.orderId,
+      orderNumber: s.order.orderNumber,
+      orderStatus: s.order.status,
+      customer: `${s.order.user.firstName} ${s.order.user.lastName}`,
+      phone: s.order.user.phone,
+      account: s.order.businessAccount?.name ?? null,
+      amount: s.order.items.reduce((sum, it) => sum + it.amount, 0),
+      items: s.order.items.map((it) => ({
+        name: it.product.name,
+        variant: it.variantLabel,
+        unit: it.unitLabel,
+        qty: it.quantity,
+        amount: it.amount,
+      })),
+      paymentDeadline: s.order.paymentDeadline,
+      fileName: s.fileName,
+      fileUrl: `/api/orders/${s.orderId}/payment-slip/file`,
+      isImage: s.mimeType.startsWith("image/"),
+      isPdf: s.mimeType === "application/pdf",
+      source: src,
+      attempt: attempts.get(s.orderId) ?? 1,
+      customerHistory: history.get(s.order.userId) ?? { verified: 0, rejected: 0 },
+      status: s.status,
+      uploadedAt: s.uploadedAt,
+      waitingMinutes: s.status === "PENDING" ? Math.floor((now - s.uploadedAt.getTime()) / 60000) : null,
+      verifiedAt: s.verifiedAt,
+      verifiedBy: s.verifiedBy,
+      rejectionReason: s.rejectionReason,
+      invoiceRef: s.order.invoice?.referenceNo ?? null,
+    };
+  });
 
-  const rows = slips.map((s) => ({
-    id: s.id,
-    orderId: s.orderId,
-    orderNumber: s.order.orderNumber,
-    orderStatus: s.order.status,
-    customer: `${s.order.user.firstName} ${s.order.user.lastName}`,
-    phone: s.order.user.phone,
-    account: s.order.businessAccount?.name ?? null,
-    amount: s.order.items.reduce((sum, it) => sum + it.amount, 0),
-    fileName: s.fileName,
-    isImage: s.mimeType.startsWith("image/"),
-    status: s.status,
-    uploadedAt: s.uploadedAt,
-    verifiedAt: s.verifiedAt,
-    verifiedBy: s.verifiedBy,
-    rejectionReason: s.rejectionReason,
-    invoiceRef: s.order.invoice?.referenceNo ?? null,
-  }));
+  const bySource = source ? all.filter((r) => r.source === source) : all;
+  const count = (st: PaymentSlipStatus) => bySource.filter((r) => r.status === st).length;
+  let rows = status ? bySource.filter((r) => r.status === status) : bySource;
+  // The review queue is first-in, first-out; history views are newest first.
+  if (status === "PENDING") rows = [...rows].reverse();
 
   return {
     status,
+    source,
     rows,
     counts: {
-      ALL: countOf("PENDING") + countOf("VERIFIED") + countOf("REJECTED"),
-      PENDING: countOf("PENDING"),
-      VERIFIED: countOf("VERIFIED"),
-      REJECTED: countOf("REJECTED"),
+      ALL: bySource.length,
+      PENDING: count("PENDING"),
+      VERIFIED: count("VERIFIED"),
+      REJECTED: count("REJECTED"),
+      customer: all.filter((r) => r.source === "customer").length,
+      staff: all.filter((r) => r.source === "staff").length,
     },
+    pendingValue: bySource.filter((r) => r.status === "PENDING").reduce((s, r) => s + r.amount, 0),
+    readyToInvoice: bySource.filter((r) => r.status === "VERIFIED" && !r.invoiceRef).length,
+    oldestPendingMinutes: Math.max(0, ...bySource.map((r) => r.waitingMinutes ?? 0)),
   };
 }
 
 /** Orders that are waiting on the customer to upload a slip. */
 export async function getAwaitingSlipOrders() {
   const orders = await prisma.order.findMany({
-    where: { status: { in: ["PRICE_QUOTED", "PAYMENT_PROCESSING"] }, paymentSlip: null },
+    where: { status: "PAYMENT_PROCESSING", paymentSlip: null },
     orderBy: [{ paymentDeadline: "asc" }, { createdAt: "asc" }],
     take: 20,
     include: { user: true, businessAccount: true, items: true },

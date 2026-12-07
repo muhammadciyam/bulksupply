@@ -51,6 +51,8 @@ export function ProductGrid({ initialProducts }: { initialProducts: StorefrontPr
     const cached = readCache();
     if (cached) {
       lastRaw = cached.raw;
+      // Must run after hydration: localStorage isn't available during the server render.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSnapshot(cached.snapshot);
     }
 

@@ -13,6 +13,8 @@ import { startVideoUpload, isOwnVideoUrl, removeVideo } from "@/lib/video-upload
 import { isThemeColor } from "@/lib/theme";
 import { restoreVariantStock } from "@/lib/variant-stock";
 import { isSuperAdmin } from "@/lib/super-admin";
+import { isTaxMode, orderTotal } from "@/lib/tax";
+import { getTaxSettings } from "@/lib/cached-data";
 import { StockStatus, OrderStatus, Role, AccountStatus, Prisma } from "@prisma/client";
 import {
   isStaffRole,
@@ -611,7 +613,7 @@ export async function generateInvoice(orderId: string) {
     throw new Error("Payment must be verified before an invoice can be generated");
   }
 
-  const amount = order.items.reduce((sum, it) => sum + it.amount, 0);
+  const amount = orderTotal(order);
   const referenceNo = String(10000000 + Math.floor(Math.random() * 89999999));
 
   await prisma.order.update({
@@ -645,18 +647,25 @@ export async function updateAppSettings(paymentDeadlineDays: number) {
 }
 
 export async function updateGstPercent(gstPercent: number) {
+  await updateTaxSettings((await getTaxSettings()).mode, gstPercent);
+}
+
+// Tax mode + GST rate. Existing orders keep the mode/rate they were placed
+// with; this only affects prices shown and orders placed from now on.
+export async function updateTaxSettings(taxMode: string, gstPercent: number) {
   await requireAdmin();
+  if (!isTaxMode(taxMode)) throw new Error("Choose a tax mode");
   if (!Number.isFinite(gstPercent) || gstPercent < 0 || gstPercent > 100) {
     throw new Error("GST percentage must be a number between 0 and 100");
   }
   await prisma.appSettings.upsert({
     where: { id: "singleton" },
-    create: { id: "singleton", gstPercent },
-    update: { gstPercent },
+    create: { id: "singleton", gstPercent, taxMode },
+    update: { gstPercent, taxMode },
   });
-  revalidatePath("/admin/settings");
-  revalidatePath("/admin/products");
-  revalidatePath("/admin/purchases");
+  updateTag("tax-settings");
+  updateTag("products");
+  revalidatePath("/", "layout");
 }
 
 export async function updateThemeColor(themeColor: string) {

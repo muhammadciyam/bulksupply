@@ -181,6 +181,11 @@ model Order {
   assignedToId      String?
   assignedTo        User?       @relation("DeliveryAssignments", fields: [assignedToId], references: [id], onDelete: SetNull)
   paymentDeadline   DateTime?
+  // Tax as it was when the order was placed, so later setting changes never
+  // alter an existing order. taxMode is null for orders placed before tax modes.
+  taxMode           String?
+  taxRate           Float?
+  taxAmount         Float       @default(0) // GST on the order; added to the total only when taxMode is EXCLUSIVE
   // Contact details given at checkout (guests and logged-in customers alike).
   contactName       String?
   contactPhone      String?
@@ -211,6 +216,9 @@ model OrderItem {
   quantity  Int
   unitPrice Float
   amount    Float
+  // GST % included in unitPrice, copied from the product unit at order time:
+  // 0 = sold without GST; null = ordered before GST was recorded per line.
+  gstRate   Float?
   // The photo/variant the customer picked, copied at order time so it
   // survives later edits or deletion of the ProductImage.
   variantLabel    String?
@@ -218,6 +226,8 @@ model OrderItem {
   // Which photo/variant was ordered, so its stock can be given back if the
   // order is cancelled. Not a relation: the photo may be deleted later.
   variantId       String?
+  // Whether GST applied to this line (its unit was GST-applicable), copied at order time.
+  taxable         Boolean @default(false)
 }
 
 model Invoice {
@@ -276,6 +286,10 @@ model AppSettings {
   id                  String  @id @default("singleton")
   paymentDeadlineDays Int     @default(3)
   gstPercent          Float   @default(0)
+  // How GST is applied to selling prices: OFF (no GST shown or charged),
+  // INCLUSIVE (prices already include GST; invoices show the GST part) or
+  // EXCLUSIVE (prices are before GST; GST is added on top of the order).
+  taxMode             String  @default("INCLUSIVE")
   themeColor          String  @default("blue")
   businessName        String  @default("Bulk Supply")
   businessAddress     String?

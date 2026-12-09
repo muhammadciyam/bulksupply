@@ -39,6 +39,12 @@ export function InvoiceDocument({
   backLink?: React.ReactNode;
 }) {
   const isDelivery = order.deliveryMethod === "delivery";
+  // Line prices include GST. Orders placed before GST was recorded per line
+  // (all rates null) keep the old one-line note instead of a breakdown.
+  const hasGstBreakdown = order.items.some((it) => it.gstRate != null);
+  const lineGst = (amount: number, rate: number | null) => (rate && rate > 0 ? amount - amount / (1 + rate / 100) : 0);
+  const gstTotal = order.items.reduce((s, it) => s + lineGst(it.amount, it.gstRate), 0);
+  const total = order.invoice.amount;
 
   return (
     <div className="min-h-screen bg-gray-100 py-8 print:bg-white print:py-0">
@@ -143,6 +149,7 @@ export function InvoiceDocument({
                   <th className="font-semibold py-2.5 px-3 text-right">Qty</th>
                   <th className="font-semibold py-2.5 px-3 text-right">Unit</th>
                   <th className="font-semibold py-2.5 px-3 text-right">Unit Price</th>
+                  {hasGstBreakdown && <th className="font-semibold py-2.5 px-3 text-right">GST</th>}
                   <th className="font-semibold py-2.5 px-3 text-right rounded-r-md">Amount</th>
                 </tr>
               </thead>
@@ -157,6 +164,11 @@ export function InvoiceDocument({
                     <td className="py-2.5 px-3 text-right text-gray-700">{it.quantity}</td>
                     <td className="py-2.5 px-3 text-right text-gray-700">{it.unitLabel}</td>
                     <td className="py-2.5 px-3 text-right text-gray-700">{formatMVR(it.unitPrice)}</td>
+                    {hasGstBreakdown && (
+                      <td className="py-2.5 px-3 text-right text-gray-500 text-xs whitespace-nowrap">
+                        {it.gstRate && it.gstRate > 0 ? `${it.gstRate}%` : "No GST"}
+                      </td>
+                    )}
                     <td className="py-2.5 px-3 text-right text-gray-800 font-semibold">{formatMVR(it.amount)}</td>
                   </tr>
                 ))}
@@ -166,11 +178,23 @@ export function InvoiceDocument({
             {/* Total */}
             <div className="flex justify-end mb-8">
               <div className="w-full sm:w-72">
+                {hasGstBreakdown && (
+                  <div className="space-y-1.5 text-sm mb-2 px-1">
+                    <div className="flex justify-between text-gray-600">
+                      <span>Subtotal (excl. GST)</span>
+                      <span>MVR {formatMVR(total - gstTotal)}</span>
+                    </div>
+                    <div className="flex justify-between text-gray-600">
+                      <span>GST</span>
+                      <span>MVR {formatMVR(gstTotal)}</span>
+                    </div>
+                  </div>
+                )}
                 <div className="flex justify-between items-center bg-brand-green text-white rounded-lg px-4 py-3">
                   <span className="font-semibold">Total Amount</span>
                   <span className="font-extrabold text-lg">MVR {formatMVR(order.invoice.amount)}</span>
                 </div>
-                {gstPercent > 0 && (
+                {!hasGstBreakdown && gstPercent > 0 && (
                   <p className="text-[11px] text-gray-400 text-right mt-1.5">
                     Prices are inclusive of GST where applicable.
                   </p>

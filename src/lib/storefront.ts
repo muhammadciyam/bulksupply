@@ -19,7 +19,7 @@ type ProductRow = {
   stockStatus: string;
   categoryId: string;
   videoUrl: string | null;
-  units: { label: string; packSize: string; price: number }[];
+  units: { label: string; packSize: string; price: number; gstApplicable: boolean }[];
   images: { id: string; imageUrl: string; label: string | null; price: number | null; outOfStock: boolean; stockQty: number | null }[];
 };
 
@@ -32,7 +32,7 @@ export function toStorefrontProduct(p: ProductRow): StorefrontProduct {
     stockStatus: p.stockStatus,
     categoryId: p.categoryId,
     videoUrl: p.videoUrl,
-    units: p.units.map((u) => ({ label: u.label, packSize: u.packSize, price: u.price })),
+    units: p.units.map((u) => ({ label: u.label, packSize: u.packSize, price: u.price, gst: u.gstApplicable })),
     images: p.images.map((img) => ({
       id: img.id,
       url: img.imageUrl,

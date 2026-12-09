@@ -122,7 +122,11 @@ export async function POST(req: Request) {
     variantLabel: string | null;
     variantImageUrl: string | null;
     variantId: string | null;
+    gstRate: number;
   }[] = [];
+  // Rate for GST units saved before the rate was stored on each unit.
+  const shopGst = (await prisma.appSettings.findUnique({ where: { id: "singleton" }, select: { gstPercent: true } }))
+    ?.gstPercent ?? 0;
   for (const l of lines) {
     const product = products.find((p) => p.id === l.productId);
     const unit = product?.units.find((u) => u.label === l.unitLabel);
@@ -156,6 +160,8 @@ export async function POST(req: Request) {
       variantLabel: variant?.label ?? null,
       variantImageUrl: variant?.imageUrl ?? null,
       variantId: variant?.id ?? null,
+      // Prices are GST-inclusive; record which rate this line carries (0 = no GST).
+      gstRate: unit.gstApplicable ? (unit.gstRate ?? shopGst) : 0,
     });
   }
 

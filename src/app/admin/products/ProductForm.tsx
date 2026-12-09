@@ -44,6 +44,13 @@ function calcIncGst(exGst: string, gstPercent: number): string {
   return (ex * (1 + gstPercent / 100)).toFixed(2);
 }
 
+// The reverse: excl.-GST amount from a GST-inclusive one.
+function calcExGst(incGst: string, gstPercent: number): string {
+  const inc = Number(incGst);
+  if (!inc) return "";
+  return (inc / (1 + gstPercent / 100)).toFixed(2);
+}
+
 type ImageRow = {
   id: string;
   imageUrl: string;
@@ -604,6 +611,8 @@ export function ProductForm({
         const nextPrice = calcIncGst(row.priceExGst ?? "", gstPercent);
         if (nextCostIncGst) next.costPriceIncGst = nextCostIncGst;
         if (nextPrice) next.price = nextPrice;
+        // Only a selling price typed so far: treat it as the GST-inclusive price.
+        else if (row.price) next.priceExGst = calcExGst(row.price, gstPercent);
         return next;
       })
     );
@@ -619,6 +628,11 @@ export function ProductForm({
         return next;
       })
     );
+  }
+
+  // Typing the GST-inclusive selling price fills in the excl.-GST one.
+  function handlePriceIncGstChange(i: number, value: string) {
+    updateUnit(i, { price: value, priceExGst: calcExGst(value, gstPercent) });
   }
 
   function handleCostExGstChange(i: number, value: string) {
@@ -715,19 +729,29 @@ export function ProductForm({
           </button>
         </div>
         <p className="text-[11px] text-gray-400 -mt-1">
-          GST rate is {gstPercent}%, set shop-wide in{" "}
+          Choose <span className="font-semibold">With GST</span> or <span className="font-semibold">No GST</span> for
+          each unit. GST rate is {gstPercent}%, set shop-wide in{" "}
           <a href="/admin/settings" className="text-brand-green hover:underline">
             Settings
           </a>
           .
         </p>
+        {gstPercent === 0 && units.some((u) => u.gstApplicable) && (
+          <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-700">
+            The GST rate is 0%, so &quot;With GST&quot; adds nothing. Set your GST rate in{" "}
+            <a href="/admin/settings" className="font-semibold underline">
+              Settings
+            </a>{" "}
+            first.
+          </p>
+        )}
         <div className="overflow-x-auto -mx-2 px-2">
           <table className="w-full text-sm min-w-[880px] border-collapse">
             <thead>
               <tr className="text-left text-gray-400 text-xs border-b border-gray-100">
                 <th className="font-normal pb-2 pr-2">Label</th>
                 <th className="font-normal pb-2 pr-2">Pack Size</th>
-                <th className="font-normal pb-2 pr-2 w-16 text-center">GST</th>
+                <th className="font-normal pb-2 pr-2 w-40">GST</th>
                 <th className="font-normal pb-2 pr-2 w-36">Cost Price</th>
                 <th className="font-normal pb-2 pr-2 w-36">Selling Price</th>
                 <th className="font-normal pb-2 w-8"></th>
@@ -754,19 +778,35 @@ export function ProductForm({
                       className={inputClass}
                     />
                   </td>
-                  <td className="py-2 pr-2 align-top text-center pt-4">
-                    <div className="flex flex-col items-center gap-1">
-                      <input
-                        type="checkbox"
-                        name={`unitGstApplicable_${i}`}
-                        checked={u.gstApplicable ?? false}
-                        onChange={(e) => handleGstToggle(i, e.target.checked)}
-                        className="h-4 w-4 accent-brand-green"
-                      />
-                      {u.gstApplicable && (
-                        <span className="text-[10px] text-gray-400 whitespace-nowrap">{gstPercent}%</span>
-                      )}
+                  <td className="py-2 pr-2 align-top">
+                    {u.gstApplicable && <input type="hidden" name={`unitGstApplicable_${i}`} value="on" />}
+                    <div role="radiogroup" aria-label="GST" className="grid grid-cols-2 rounded-md border border-gray-300 p-0.5 text-xs font-semibold">
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={!u.gstApplicable}
+                        onClick={() => handleGstToggle(i, false)}
+                        className={`rounded px-2 py-1.5 whitespace-nowrap ${
+                          !u.gstApplicable ? "bg-gray-700 text-white" : "text-gray-500 hover:bg-gray-50"
+                        }`}
+                      >
+                        No GST
+                      </button>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={!!u.gstApplicable}
+                        onClick={() => handleGstToggle(i, true)}
+                        className={`rounded px-2 py-1.5 whitespace-nowrap ${
+                          u.gstApplicable ? "bg-brand-green text-white" : "text-gray-500 hover:bg-gray-50"
+                        }`}
+                      >
+                        With GST
+                      </button>
                     </div>
+                    <p className="mt-1 text-[10px] text-gray-400">
+                      {u.gstApplicable ? `${gstPercent}% GST included in price` : "Price has no GST"}
+                    </p>
                   </td>
                   <td className="py-2 pr-2 align-top">
                     {u.gstApplicable ? (
@@ -825,8 +865,9 @@ export function ProductForm({
                           step="0.01"
                           min={0}
                           placeholder="Incl. GST"
+                          title="Price the customer pays, GST included"
                           value={u.price}
-                          onChange={(e) => updateUnit(i, { price: e.target.value })}
+                          onChange={(e) => handlePriceIncGstChange(i, e.target.value)}
                           required
                           className={inputClass}
                         />

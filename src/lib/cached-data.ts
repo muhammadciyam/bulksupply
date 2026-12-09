@@ -1,6 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
+import { toTaxMode, type TaxSettings } from "./tax";
 
 // Read-heavy storefront data, cached in memory (Next.js Data Cache) to avoid
 // hitting Supabase on every request. Invalidated on-demand via revalidateTag
@@ -35,4 +36,17 @@ export const getCategories = unstable_cache(
   },
   ["categories"],
   { tags: ["categories"], revalidate: 60 }
+);
+
+// Shop-wide tax mode + GST rate, used to price the storefront and checkout.
+export const getTaxSettings = unstable_cache(
+  async (): Promise<TaxSettings> => {
+    const s = await prisma.appSettings.findUnique({
+      where: { id: "singleton" },
+      select: { taxMode: true, gstPercent: true },
+    });
+    return { mode: toTaxMode(s?.taxMode), rate: s?.gstPercent ?? 0 };
+  },
+  ["tax-settings"],
+  { tags: ["tax-settings"], revalidate: 300 }
 );

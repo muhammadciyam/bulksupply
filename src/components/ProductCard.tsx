@@ -23,7 +23,8 @@ export type ProductCardData = {
   stockStatus: string;
   images: ProductCardImage[];
   videoUrl: string | null;
-  units: { label: string; packSize: string; price: number }[];
+  // gst: the price includes GST.
+  units: { label: string; packSize: string; price: number; gst?: boolean }[];
 };
 
 function VideoModal({ src, onClose }: { src: string; onClose: () => void }) {
@@ -204,11 +205,14 @@ export function ProductCard({ product }: { product: ProductCardData }) {
         )}
 
         <div className="mt-auto flex items-end justify-between gap-2">
-          <div className="flex items-baseline gap-1">
-            <span className="text-[10px] text-gray-400">MVR</span>
-            <span className={`text-base font-bold ${photoOutOfStock ? "text-gray-400" : "text-brand-green"}`}>
-              {formatMVR(price)}
-            </span>
+          <div>
+            <div className="flex items-baseline gap-1">
+              <span className="text-[10px] text-gray-400">MVR</span>
+              <span className={`text-base font-bold ${photoOutOfStock ? "text-gray-400" : "text-brand-green"}`}>
+                {formatMVR(price)}
+              </span>
+            </div>
+            {unit.gst && <span className="block text-[9px] leading-none text-gray-400">incl. GST</span>}
           </div>
           <button
             onClick={handleAdd}

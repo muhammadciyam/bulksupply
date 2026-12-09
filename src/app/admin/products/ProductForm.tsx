@@ -520,8 +520,8 @@ function ProductImages({
       {error && <p className="text-xs text-brand-red">{error}</p>}
       <p className="text-[11px] text-gray-400">
         {productId
-          ? "Each photo can have its own name, price (blank = unit price) and stock (blank = not tracked). Stock goes down when a customer orders that photo and comes back if the order is cancelled. Click Save to apply."
-          : "Each photo can have its own name (e.g. a flavour or colour), price (blank = unit price) and stock (blank = not tracked). The first photo is the main one; use the arrows to reorder. Photos upload when you save."}
+          ? `Each photo can have its own name, price (blank = ${priceByPhoto ? "lowest photo price" : "unit price"}) and stock (blank = not tracked). Stock goes down when a customer orders that photo and comes back if the order is cancelled. Click Save to apply.`
+          : `Each photo can have its own name (e.g. a flavour or colour), price (blank = ${priceByPhoto ? "lowest photo price" : "unit price"}) and stock (blank = not tracked). The first photo is the main one; use the arrows to reorder. Photos upload when you save.`}
       </p>
 
       <div className="space-y-2 pt-1">

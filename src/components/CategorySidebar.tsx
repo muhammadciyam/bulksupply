@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LayoutGrid } from "lucide-react";
+import { ChevronDown, LayoutGrid } from "lucide-react";
 import { getCategories } from "@/lib/cached-data";
 import { categoryStyle } from "@/lib/category-style";
 
@@ -36,15 +36,28 @@ export async function CategorySidebar({ activeSlug }: { activeSlug?: string }) {
             const isActiveBranch = activeSlug === c.slug || children.some((sub) => sub.slug === activeSlug);
             const { Icon, chip } = categoryStyle(c.name);
             const active = activeSlug === c.slug;
+            // Clicking an open category again closes it and goes back to All Products.
             return (
               <li key={c.id}>
-                <Link href={`/?category=${c.slug}`} className={rowClass(active)} aria-current={active ? "page" : undefined}>
+                <Link
+                  href={isActiveBranch ? "/" : `/?category=${c.slug}`}
+                  className={rowClass(active)}
+                  aria-current={active ? "page" : undefined}
+                  aria-expanded={children.length > 0 ? isActiveBranch : undefined}
+                  title={isActiveBranch ? "Click again to show all products" : undefined}
+                >
                   <span
                     className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-transform group-hover:scale-105 ${chip}`}
                   >
                     <Icon size={16} />
                   </span>
-                  <span className="leading-tight">{c.name}</span>
+                  <span className="flex-1 leading-tight">{c.name}</span>
+                  {children.length > 0 && (
+                    <ChevronDown
+                      size={14}
+                      className={`shrink-0 text-gray-400 transition-transform ${isActiveBranch ? "rotate-180 text-brand-green" : ""}`}
+                    />
+                  )}
                 </Link>
                 {children.length > 0 && isActiveBranch && (
                   <ul className="mb-1 ml-6 mt-0.5 space-y-0.5 border-l border-gray-100 pl-3">

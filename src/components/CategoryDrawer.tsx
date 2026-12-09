@@ -67,7 +67,8 @@ export function CategoryDrawer({
             const on = parent?.id === c.id;
             const { Icon, chip } = categoryStyle(c.name);
             return (
-              <Link key={c.id} href={`/?category=${c.slug}`} onClick={onClose} className={tileClass(on)}>
+              // Tapping the open category again goes back to All Products.
+              <Link key={c.id} href={on ? "/" : `/?category=${c.slug}`} onClick={onClose} className={tileClass(on)}>
                 <span className={`flex h-11 w-11 items-center justify-center rounded-full ${chip}`}>
                   <Icon size={20} />
                 </span>

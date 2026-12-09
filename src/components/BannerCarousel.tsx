@@ -57,6 +57,8 @@ function BannerTile({
             className="object-cover banner-anim-fade transition-transform duration-500 group-hover:scale-105"
             sizes="(max-width: 768px) 100vw, 25vw"
             unoptimized={image.endsWith(".svg")}
+            // Banners sit at the top of the home page, so load them straight away.
+            loading="eager"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
         </>

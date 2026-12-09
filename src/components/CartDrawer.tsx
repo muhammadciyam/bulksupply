@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { X, ShoppingCart, Minus, Plus, Trash2, Package } from "lucide-react";
-import Image from "next/image";
+import { X, ShoppingCart, Minus, Plus, Trash2 } from "lucide-react";
 import { useCartStore, cartLineKey } from "@/lib/cart-store";
+import { CartThumb, useCartImageBackfill } from "./CartThumb";
 import { formatMVR } from "@/lib/format";
 
 type Account = { id: string; name: string };
@@ -16,6 +16,7 @@ export function CartDrawer() {
   const drawerOpen = useCartStore((s) => s.drawerOpen);
   const closeDrawer = useCartStore((s) => s.closeDrawer);
   const lines = useCartStore((s) => s.lines);
+  useCartImageBackfill();
   const setQuantity = useCartStore((s) => s.setQuantity);
   const removeLine = useCartStore((s) => s.removeLine);
   const activeAccountId = useCartStore((s) => s.activeAccountId);
@@ -90,13 +91,7 @@ export function CartDrawer() {
             <div className="divide-y divide-gray-100">
               {lines.map((l) => (
                 <div key={cartLineKey(l)} className="flex items-start gap-3 px-5 py-4">
-                  <div className="relative h-12 w-12 rounded bg-gray-50 border border-gray-100 flex items-center justify-center shrink-0 overflow-hidden">
-                    {l.imageUrl ? (
-                      <Image src={l.imageUrl} alt="" fill sizes="48px" className="object-cover" />
-                    ) : (
-                      <Package size={20} className="text-gray-300" />
-                    )}
-                  </div>
+                  <CartThumb src={l.imageUrl} alt={l.name} size={56} />
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-gray-800 truncate">{l.name}</p>
                     <p className="text-xs text-gray-400">

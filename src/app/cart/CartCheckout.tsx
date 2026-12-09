@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { useSession } from "next-auth/react";
 import {
   Trash2,
@@ -23,6 +22,7 @@ import { AuthModal } from "@/components/AuthModal";
 import { FileChooserInput } from "@/components/FileChooserInput";
 import { BankDetailsCard, type BankDetailsProps } from "@/components/BankDetailsCard";
 import { useCartStore, cartLineKey } from "@/lib/cart-store";
+import { CartThumb, useCartImageBackfill } from "@/components/CartThumb";
 import { formatMVR } from "@/lib/format";
 
 const MAX_SLIP_SIZE = 5 * 1024 * 1024;
@@ -42,6 +42,7 @@ type Placed = {
 export function CartCheckout({ bank }: { bank: BankDetailsProps | null }) {
   const { status } = useSession();
   const lines = useCartStore((s) => s.lines);
+  useCartImageBackfill();
   const setQuantity = useCartStore((s) => s.setQuantity);
   const removeLine = useCartStore((s) => s.removeLine);
   const clear = useCartStore((s) => s.clear);
@@ -347,11 +348,7 @@ export function CartCheckout({ bank }: { bank: BankDetailsProps | null }) {
                   <div className="divide-y divide-gray-100 max-h-[45vh] overflow-y-auto -mx-1 px-1">
                     {lines.map((l) => (
                       <div key={cartLineKey(l)} className="flex items-start gap-3 py-3">
-                        {l.imageUrl && (
-                          <div className="relative h-11 w-11 rounded border border-gray-100 overflow-hidden shrink-0">
-                            <Image src={l.imageUrl} alt="" fill sizes="44px" className="object-cover" />
-                          </div>
-                        )}
+                        <CartThumb src={l.imageUrl} alt={l.name} size={52} />
                         <div className="flex-1 min-w-0">
                           <p className="text-sm font-medium text-gray-800 truncate">{l.name}</p>
                           <p className="text-[11px] text-gray-400 truncate">

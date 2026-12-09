@@ -42,6 +42,8 @@ type CartState = {
   removeLine: (key: CartLineKey) => void;
   setQuantity: (key: CartLineKey, qty: number) => void;
   clear: () => void;
+  // Sets photos (productId -> url) on lines that have none.
+  fillImages: (byProduct: Record<string, string>) => void;
   setActiveAccount: (id: string | null) => void;
   openDrawer: () => void;
   closeDrawer: () => void;
@@ -62,7 +64,7 @@ export const useCartStore = create<CartState>()(
             return {
               lines: state.lines.map((l) =>
                 l === existing
-                  ? { ...l, maxQty: line.maxQty, quantity: clampQty(l.quantity + qty, line.maxQty) }
+                  ? { ...l, imageUrl: l.imageUrl ?? line.imageUrl, maxQty: line.maxQty, quantity: clampQty(l.quantity + qty, line.maxQty) }
                   : l
               ),
             };
@@ -82,6 +84,10 @@ export const useCartStore = create<CartState>()(
             .filter((l) => l.quantity > 0),
         })),
       clear: () => set({ lines: [] }),
+      fillImages: (byProduct) =>
+        set((state) => ({
+          lines: state.lines.map((l) => (!l.imageUrl && byProduct[l.productId] ? { ...l, imageUrl: byProduct[l.productId] } : l)),
+        })),
       setActiveAccount: (id) => set({ activeAccountId: id }),
       openDrawer: () => set({ drawerOpen: true }),
       closeDrawer: () => set({ drawerOpen: false }),

@@ -80,9 +80,9 @@ export function ProductCard({ product }: { product: ProductCardData }) {
       unitLabel: unit.label,
       packSize: unit.packSize,
       price,
-      ...(isVariant
-        ? { variantId: image.id, variantLabel: image.label, imageUrl: image.url, maxQty: image.stockQty }
-        : {}),
+      // The photo shown on the card, so the cart can show it too.
+      imageUrl: image?.url,
+      ...(isVariant ? { variantId: image.id, variantLabel: image.label, maxQty: image.stockQty } : {}),
     });
     setAdded(true);
     setTimeout(() => setAdded(false), 1200);

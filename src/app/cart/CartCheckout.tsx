@@ -34,6 +34,7 @@ type Placed = {
   trackingUrl: string;
   isGuest: boolean;
   payNow: boolean;
+  emailUpdates: boolean;
   slip: "uploaded" | "failed" | "none";
   slipError?: string;
 };
@@ -55,6 +56,7 @@ export function CartCheckout({ bank }: { bank: BankDetailsProps | null }) {
   const [addressDetails, setAddressDetails] = useState("");
   const [note, setNote] = useState("");
   const [payNow, setPayNow] = useState(true);
+  const [emailUpdates, setEmailUpdates] = useState(true);
   const slipRef = useRef<HTMLInputElement>(null);
 
   const [placing, setPlacing] = useState(false);
@@ -119,6 +121,7 @@ export function CartCheckout({ bank }: { bank: BankDetailsProps | null }) {
         businessAccountId: loggedIn ? activeAccountId : null,
         customerReference: note,
         payNow,
+        emailUpdates,
         contact: { name, phone, email },
         delivery: { method: deliveryMethod, location, addressDetails },
       }),
@@ -148,6 +151,7 @@ export function CartCheckout({ bank }: { bank: BankDetailsProps | null }) {
       trackingUrl: data.trackingUrl,
       isGuest: data.isGuest,
       payNow,
+      emailUpdates,
       slip,
       slipError,
     });
@@ -223,6 +227,20 @@ export function CartCheckout({ bank }: { bank: BankDetailsProps | null }) {
                         />
                       </div>
                     </div>
+                    <label className="mt-3 flex items-start gap-2 text-sm text-gray-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={emailUpdates}
+                        onChange={(e) => setEmailUpdates(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 accent-brand-green"
+                      />
+                      <span>
+                        Email me order updates
+                        <span className="block text-[11px] text-gray-400">
+                          Get your tracking link and a message whenever your order status changes.
+                        </span>
+                      </span>
+                    </label>
                     {!loggedIn && (
                       <p className="mt-2 text-[11px] text-gray-400">
                         No account needed. We&apos;ll use these to contact you about your order.
@@ -490,6 +508,12 @@ function OrderPlaced({ placed, onRegister }: { placed: Placed; onRegister: () =>
           </button>
         </div>
       </div>
+
+      <p className="text-xs text-gray-500">
+        {placed.emailUpdates
+          ? "We've emailed you this link and will email you when your order status changes."
+          : "Lost the link? Find your order any time on the Track order page with your order number and email or phone."}
+      </p>
 
       <div className="flex flex-wrap justify-center gap-2">
         <Link

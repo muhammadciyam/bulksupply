@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
-import { CheckCircle2, Circle, XCircle, Truck, Store, Clock } from "lucide-react";
+import { CheckCircle2, Circle, XCircle, Truck, Store, Clock, FileText, Download } from "lucide-react";
 import { Header } from "@/components/Header";
 import { BankDetailsCard } from "@/components/BankDetailsCard";
 import { PaymentSlipUpload } from "@/app/account/orders/PaymentSlipUpload";
@@ -10,6 +10,9 @@ import { tokenMatches } from "@/lib/checkout-contact";
 import { getBankDetails } from "@/lib/payment-info";
 import { expireOverduePayments } from "@/lib/auto-cancel";
 import { ORDER_STEPS, ORDER_STATUS_LABEL, formatDate, formatMVR } from "@/lib/format";
+import { canViewInvoice, orderPhones, unlockedPhone } from "@/lib/invoice-access";
+import { trackingPath } from "@/lib/checkout-contact";
+import { InvoiceEmailForm, InvoicePhoneForm } from "./InvoiceAccessForms";
 
 export const metadata: Metadata = { title: "Track your order", robots: { index: false, follow: false } };
 
@@ -31,6 +34,8 @@ export default async function TrackOrderPage({
       items: { include: { product: { select: { name: true } } } },
       paymentSlip: true,
       delivery: true,
+      invoice: true,
+      user: { select: { phone: true } },
       history: { orderBy: { changedAt: "asc" } },
     },
   });
@@ -40,10 +45,17 @@ export default async function TrackOrderPage({
       <Shell>
         <div className="bg-white border border-gray-200 rounded-lg p-10 text-center">
           <p className="font-semibold text-brand-navy">This tracking link isn&apos;t valid.</p>
-          <p className="text-sm text-gray-500 mt-1">Please use the full link you were given when you placed the order.</p>
-          <Link href="/" className="inline-block mt-4 text-sm text-brand-green font-medium hover:underline">
-            Back to shop
-          </Link>
+          <p className="text-sm text-gray-500 mt-1">
+            You can still find your order with its number and the email or phone you used at checkout.
+          </p>
+          <div className="mt-4 flex justify-center gap-4 text-sm font-medium">
+            <Link href={`/track?order=${encodeURIComponent(orderNumber)}`} className="text-brand-green hover:underline">
+              Find my order
+            </Link>
+            <Link href="/" className="text-gray-500 hover:underline">
+              Back to shop
+            </Link>
+          </div>
         </div>
       </Shell>
     );
@@ -55,6 +67,25 @@ export default async function TrackOrderPage({
   const reached = new Set(order.history.map((h) => h.status));
   const awaitingPayment = order.status === "PAYMENT_PROCESSING" && order.paymentSlip?.status !== "VERIFIED";
   const bank = awaitingPayment ? await getBankDetails() : null;
+
+  // Invoices: this order's after an email check, all of a phone's after a phone check.
+  const invoiceUnlocked = !!order.invoice && (await canViewInvoice(order));
+  const phone = await unlockedPhone();
+  const phoneInvoices =
+    phone && orderPhones(order).includes(phone)
+      ? await prisma.order.findMany({
+          where: { invoice: { isNot: null }, OR: [{ contactPhone: phone }, { user: { phone } }] },
+          select: {
+            id: true,
+            orderNumber: true,
+            createdAt: true,
+            trackingToken: true,
+            invoice: { select: { referenceNo: true, amount: true, issuedAt: true } },
+          },
+          orderBy: { createdAt: "desc" },
+          take: 50,
+        })
+      : null;
 
   return (
     <Shell>
@@ -142,6 +173,71 @@ export default async function TrackOrderPage({
               )}
             </section>
           )}
+
+          {/* Invoice */}
+          {!cancelled && (
+            <section className="bg-white border border-gray-200 rounded-lg p-4 sm:p-5 space-y-3">
+              <h2 className="flex items-center gap-2 text-sm font-semibold text-gray-800">
+                <FileText size={16} className="text-brand-green" /> Invoice
+              </h2>
+              {!order.invoice ? (
+                <p className="text-sm text-gray-500">Your invoice will be available here once your payment is verified.</p>
+              ) : invoiceUnlocked ? (
+                <Link
+                  href={`/track/${order.orderNumber}/invoice?t=${t}`}
+                  className="inline-flex items-center gap-1.5 bg-brand-green hover:bg-brand-green-dark text-white text-sm font-semibold px-4 py-2 rounded-md"
+                >
+                  <Download size={15} /> View / download invoice
+                </Link>
+              ) : (
+                <InvoiceEmailForm orderNumber={order.orderNumber} token={t!} />
+              )}
+            </section>
+          )}
+
+          {/* All invoices for this phone number */}
+          <section id="invoices" className="bg-white border border-gray-200 rounded-lg p-4 sm:p-5 space-y-3 scroll-mt-24">
+            <h2 className="text-sm font-semibold text-gray-800">All my invoices</h2>
+            {phoneInvoices ? (
+              phoneInvoices.length === 0 ? (
+                <p className="text-sm text-gray-500">There are no invoices for {phone} yet.</p>
+              ) : (
+                <>
+                  <p className="text-xs text-gray-500">
+                    Invoices for <span className="font-semibold text-gray-700">{phone}</span>
+                  </p>
+                  <ul className="divide-y divide-gray-100 border border-gray-100 rounded-md">
+                    {phoneInvoices.map((o) => (
+                      <li key={o.id} className="flex items-center gap-3 px-3 py-2.5 text-sm">
+                        <div className="flex-1 min-w-0">
+                          <p className="font-medium text-gray-800">
+                            Order #{o.orderNumber}
+                            {o.id === order.id && <span className="ml-1.5 text-[11px] font-normal text-gray-400">(this order)</span>}
+                          </p>
+                          <p className="text-[11px] text-gray-400">
+                            Invoice {o.invoice!.referenceNo} · {formatDate(o.invoice!.issuedAt)}
+                          </p>
+                        </div>
+                        <span className="text-sm font-semibold text-gray-700">MVR {formatMVR(o.invoice!.amount)}</span>
+                        <Link
+                          href={
+                            o.trackingToken
+                              ? `/track/${o.orderNumber}/invoice?t=${o.trackingToken}`
+                              : `/track/${o.orderNumber}/invoice`
+                          }
+                          className="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 text-xs font-semibold text-gray-700 hover:text-brand-green"
+                        >
+                          <Download size={12} /> Invoice
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )
+            ) : (
+              <InvoicePhoneForm orderNumber={order.orderNumber} token={t!} />
+            )}
+          </section>
 
           {/* Items */}
           <section className="bg-white border border-gray-200 rounded-lg">

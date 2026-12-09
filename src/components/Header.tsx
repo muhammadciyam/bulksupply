@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
-import { Search, X, ShoppingCart, UserCircle, Store, LogOut, LayoutDashboard } from "lucide-react";
+import { Search, X, ShoppingCart, UserCircle, Store, LogOut, LayoutDashboard, PackageSearch } from "lucide-react";
 import { Logo } from "./Logo";
 import { AuthModal } from "./AuthModal";
 import { useCartStore } from "@/lib/cart-store";
@@ -146,6 +146,15 @@ export function Header({ activeQuery = "" }: { activeQuery?: string }) {
                 <span className="truncate">{activeAccount ? activeAccount.name.toUpperCase() : "ACCOUNT"}</span>
               </button>
             )}
+
+            <Link
+              href="/track"
+              title="Track order"
+              className="flex items-center justify-center gap-1.5 h-9 px-2 rounded-md text-gray-700 hover:bg-gray-100 transition-colors shrink-0 text-sm font-medium"
+            >
+              <PackageSearch size={19} />
+              <span className="hidden lg:inline">Track order</span>
+            </Link>
 
             <button
               onClick={openCartDrawer}

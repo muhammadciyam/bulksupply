@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { revalidateTag } from "next/cache";
 import bcrypt from "bcryptjs";
 import { auth } from "@/auth";
@@ -12,6 +12,8 @@ import {
   splitName,
   trackingPath,
 } from "@/lib/checkout-contact";
+import { siteUrl } from "@/lib/email";
+import { sendOrderPlacedEmail } from "@/lib/order-emails";
 
 class OutOfStockError extends Error {}
 
@@ -80,6 +82,7 @@ export async function POST(req: Request) {
   const businessAccountId = isCustomer ? (body.businessAccountId as string | null | undefined) : null;
   const customerReference = String(body.customerReference ?? "").trim().slice(0, 500);
   const payNow = body.payNow === true;
+  const emailUpdates = body.emailUpdates === true;
 
   const contact = {
     name: String(body.contact?.name ?? "").trim().slice(0, 100),
@@ -213,6 +216,7 @@ export async function POST(req: Request) {
           contactPhone: contact.phone,
           contactEmail: contact.email,
           trackingToken,
+          emailUpdates,
           deliveryMethod,
           status: payNow ? "PAYMENT_PROCESSING" : "RECEIVED",
           paymentDeadline,
@@ -247,6 +251,12 @@ export async function POST(req: Request) {
       orderId: order.id,
     },
   });
+
+  if (emailUpdates) {
+    const baseUrl = await siteUrl();
+    const orderId = order.id;
+    after(() => sendOrderPlacedEmail(orderId, baseUrl));
+  }
 
   return NextResponse.json({
     orderId: order.id,

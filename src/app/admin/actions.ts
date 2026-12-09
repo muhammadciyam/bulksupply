@@ -2,6 +2,9 @@
 
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
+import { siteUrl } from "@/lib/email";
+import { sendOrderStatusEmail } from "@/lib/order-emails";
 import bcrypt from "bcryptjs";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
@@ -532,6 +535,8 @@ export async function updateOrderStatus(orderId: string, status: OrderStatus) {
       data: { deliveredAt: new Date() },
     });
   }
+  const baseUrl = await siteUrl();
+  after(() => sendOrderStatusEmail(orderId, baseUrl));
   revalidatePath("/admin/orders");
   revalidatePath(`/admin/orders/${orderId}`);
   revalidatePath("/account/orders");
@@ -617,6 +622,8 @@ export async function generateInvoice(orderId: string) {
       history: { create: { status: "ORDER_INVOICED", changedBy } },
     },
   });
+  const baseUrl = await siteUrl();
+  after(() => sendOrderStatusEmail(orderId, baseUrl));
 
   revalidatePath(`/admin/orders/${orderId}`);
   revalidatePath("/admin/orders");

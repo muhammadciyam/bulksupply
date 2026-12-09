@@ -187,6 +187,8 @@ model Order {
   // Secret for the public /track/<orderNumber>?t=<token> page, so a customer
   // without an account can follow the order and upload a payment slip.
   trackingToken     String?     @unique
+  // Customer opted in at checkout to get order status emails at contactEmail.
+  emailUpdates      Boolean     @default(false)
   createdAt         DateTime    @default(now())
   updatedAt         DateTime    @updatedAt
 

@@ -7,63 +7,146 @@ import { newTrackingToken, normalizePhone, trackingPath } from "@/lib/checkout-c
 import { siteUrl } from "@/lib/email";
 import { sendTrackingLinkEmail } from "@/lib/order-emails";
 
-export type LookupState = { error?: string; sent?: string } | null;
+// Status-only view of an order: safe to show to anyone who knows the order
+// number, phone or email, so it carries no name, address, items or prices.
+export type OrderStatusResult = {
+  id: string;
+  orderNumber: string;
+  createdAt: string;
+  status: string;
+  itemCount: number;
+  canEmail: boolean;
+};
 
-const NOT_FOUND = "We couldn't find an order with those details. Please check the order number and the email or phone you used at checkout.";
+export type LookupState = {
+  error?: string;
+  sent?: string;
+  query?: string;
+  results?: OrderStatusResult[];
+} | null;
 
-// Accepts a plain order number ("#204512" too) or a full tracking link pasted in.
-function parseOrderInput(raw: string): { orderNumber: string; token?: string } {
-  const s = raw.trim();
-  const link = s.match(/track\/(\d+)\?(?:.*&)?t=([A-Za-z0-9_-]+)/);
-  if (link) return { orderNumber: link[1], token: link[2] };
-  return { orderNumber: s.replace(/^#/, "").replace(/\s+/g, "") };
+const MAX_RESULTS = 10;
+
+// A pasted tracking link: /track/<orderNumber>?t=<token>
+function parseTrackingLink(raw: string): { orderNumber: string; token: string } | null {
+  const m = raw.match(/track\/(\d+)\?(?:.*&)?t=([A-Za-z0-9_-]+)/);
+  return m ? { orderNumber: m[1], token: m[2] } : null;
 }
 
-// Finds the order only when the email or phone matches the one given at
-// checkout, so a guessed order number alone reveals nothing.
-async function findOrder(orderInput: string, contactInput: string) {
-  const { orderNumber, token } = parseOrderInput(orderInput);
-  if (!/^\d{4,10}$/.test(orderNumber)) return null;
-  if (token) return { orderNumber, token, id: null as string | null };
-
-  const contact = contactInput.trim();
-  if (!contact) return null;
-  const order = await prisma.order.findUnique({
-    where: { orderNumber },
-    select: { id: true, trackingToken: true, contactEmail: true, contactPhone: true, user: { select: { email: true, phone: true } } },
-  });
-  if (!order) return null;
-
-  const email = contact.toLowerCase();
-  const phone = normalizePhone(contact);
-  const emails = [order.contactEmail, order.user.email].filter(Boolean).map((e) => e!.toLowerCase());
-  const phones = [order.contactPhone, order.user.phone].filter(Boolean).map((p) => normalizePhone(p!));
-  if (!emails.includes(email) && !phones.includes(phone)) return null;
-
-  const t =
+async function ensureToken(order: { id: string; trackingToken: string | null }) {
+  return (
     order.trackingToken ??
-    (await prisma.order.update({ where: { id: order.id }, data: { trackingToken: newTrackingToken() } })).trackingToken!;
-  return { orderNumber, token: t, id: order.id };
+    (await prisma.order.update({ where: { id: order.id }, data: { trackingToken: newTrackingToken() } })).trackingToken!
+  );
+}
+
+// Orders matching one detail: an order number, a phone number or an email.
+async function findOrders(query: string) {
+  const q = query.trim();
+  const select = {
+    id: true,
+    orderNumber: true,
+    createdAt: true,
+    status: true,
+    contactEmail: true,
+    user: { select: { email: true } },
+    _count: { select: { items: true } },
+  } as const;
+
+  if (q.includes("@")) {
+    const email = q.toLowerCase();
+    return prisma.order.findMany({
+      where: {
+        OR: [
+          { contactEmail: { equals: email, mode: "insensitive" } },
+          { contactEmail: null, user: { email: { equals: email, mode: "insensitive" } } },
+        ],
+      },
+      orderBy: { createdAt: "desc" },
+      take: MAX_RESULTS,
+      select,
+    });
+  }
+
+  const digits = q.replace(/^#/, "");
+  const phone = normalizePhone(digits);
+  if (!/^\+?\d{4,15}$/.test(phone)) return null;
+  // Phone numbers may be saved with or without the +960 country code.
+  const local = phone.replace(/^\+?960/, "");
+  const phones = [...new Set([phone, local, `+960${local}`, `960${local}`])];
+  return prisma.order.findMany({
+    where: {
+      OR: [
+        { orderNumber: phone.replace(/^\+/, "") },
+        { contactPhone: { in: phones } },
+        { contactPhone: null, user: { phone: { in: phones } } },
+      ],
+    },
+    orderBy: { createdAt: "desc" },
+    take: MAX_RESULTS,
+    select,
+  });
 }
 
 export async function lookupOrder(_prev: LookupState, formData: FormData): Promise<LookupState> {
-  const orderInput = String(formData.get("order") ?? "");
-  const contact = String(formData.get("contact") ?? "");
-  const intent = formData.get("intent");
+  const query = String(formData.get("query") ?? "").trim();
+  const contact = String(formData.get("contact") ?? "").trim();
+  const intent = String(formData.get("intent") ?? "search");
 
-  if (!orderInput.trim()) return { error: "Please enter your order number." };
-  if (!contact.trim() && !orderInput.includes("t=")) return { error: "Please enter the email or phone number you used at checkout." };
-
-  const found = await findOrder(orderInput, contact);
-  if (!found) return { error: NOT_FOUND };
-
-  if (intent === "email") {
-    if (!found.id) return { error: "Please enter your order number with your email or phone to get the link by email." };
+  // "Email me the link" for one order from the results.
+  if (intent.startsWith("email:")) {
+    const orderId = intent.slice("email:".length);
+    const order = await prisma.order.findUnique({ where: { id: orderId }, select: { id: true } });
+    const prev = _prev?.results ?? [];
+    if (!order) return { ..._prev, error: "That order could not be found." };
     const baseUrl = await siteUrl();
-    const orderId = found.id;
-    after(() => sendTrackingLinkEmail(orderId, baseUrl));
-    return { sent: "We've sent the tracking link to the email address on this order." };
+    after(() => sendTrackingLinkEmail(order.id, baseUrl));
+    return {
+      ..._prev,
+      results: prev,
+      error: undefined,
+      sent: "We've emailed the full tracking link to the email address on that order.",
+    };
   }
 
-  redirect(trackingPath(found.orderNumber, found.token));
+  if (!query) return { error: "Enter your order number, phone number or email." };
+
+  const link = parseTrackingLink(query);
+  if (link) redirect(trackingPath(link.orderNumber, link.token));
+
+  // Order number plus the matching phone/email opens the full order page directly.
+  if (contact) {
+    const order = await prisma.order.findUnique({
+      where: { orderNumber: query.replace(/^#/, "").replace(/\s+/g, "") },
+      select: { id: true, orderNumber: true, trackingToken: true, contactEmail: true, contactPhone: true, user: { select: { email: true, phone: true } } },
+    });
+    const email = contact.toLowerCase();
+    const phone = normalizePhone(contact).replace(/^\+?960/, "");
+    const matches =
+      order &&
+      ([order.contactEmail, order.user.email].some((e) => e?.toLowerCase() === email) ||
+        [order.contactPhone, order.user.phone].some((p) => p && normalizePhone(p).replace(/^\+?960/, "") === phone));
+    if (!order || !matches) {
+      return { query, error: "That order number and email/phone don't match. Check both and try again." };
+    }
+    redirect(trackingPath(order.orderNumber, await ensureToken(order)));
+  }
+
+  const orders = await findOrders(query);
+  if (orders === null) return { query, error: "Enter a valid order number, phone number or email." };
+  if (orders.length === 0) {
+    return { query, error: "No orders found. Check the order number, phone or email you used when ordering." };
+  }
+
+  return {
+    query,
+    results: orders.map((o) => ({
+      id: o.id,
+      orderNumber: o.orderNumber,
+      createdAt: o.createdAt.toISOString(),
+      status: o.status,
+      itemCount: o._count.items,
+      canEmail: !!o.contactEmail,
+    })),
+  };
 }

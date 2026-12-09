@@ -91,8 +91,8 @@ export function ProductCard({ product }: { product: ProductCardData }) {
   }
 
   return (
-    <div className="bg-white border border-gray-200 rounded-md flex flex-col overflow-hidden hover:shadow-md transition-shadow">
-      <div className="relative aspect-[4/5] bg-gray-50 flex items-center justify-center overflow-hidden">
+    <div className="group bg-white border border-gray-100 rounded-xl flex flex-col overflow-hidden shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg hover:border-brand-green/30">
+      <div className="relative aspect-square bg-gray-50 flex items-center justify-center overflow-hidden">
         {image ? (
           <button
             type="button"
@@ -104,31 +104,71 @@ export function ProductCard({ product }: { product: ProductCardData }) {
               src={image.url}
               alt={image.label ? `${product.name} – ${image.label}` : product.name}
               fill
-              className={`object-cover scale-110 transition-transform duration-300 hover:scale-125 ${
+              className={`object-cover scale-105 transition-transform duration-500 group-hover:scale-115 ${
                 photoOutOfStock ? "grayscale opacity-60" : ""
               }`}
-              sizes="(max-width: 640px) 50vw, 20vw"
+              sizes="(max-width: 640px) 50vw, (max-width: 1280px) 25vw, 16vw"
             />
           </button>
         ) : (
           <Package className="text-gray-300" size={48} strokeWidth={1.2} />
         )}
-        {badge?.label && (
-          <span className={`absolute top-0 left-0 text-[10px] font-bold px-2 py-1 ${badge.className}`}>
-            {badge.label}
+        <div className="absolute top-2 left-2 flex flex-col items-start gap-1 pointer-events-none">
+          {badge?.label && (
+            <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold shadow-sm ${badge.className}`}>{badge.label}</span>
+          )}
+          {stockLeft != null && stockLeft > 0 && (
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] font-bold shadow-sm ${
+                stockLeft <= 5 ? "bg-brand-red text-white" : "bg-white/95 text-green-700"
+              }`}
+            >
+              {stockLeft <= 5 ? `Only ${stockLeft} left` : `${stockLeft} in stock`}
+            </span>
+          )}
+        </div>
+        {photoOutOfStock && (
+          <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-gray-900/75 px-3 py-1 text-[11px] font-semibold text-white whitespace-nowrap pointer-events-none">
+            Out of stock
           </span>
         )}
-        {photoOutOfStock && (
-          <span className="absolute bottom-1.5 left-1/2 -translate-x-1/2 text-[10px] font-bold px-2 py-0.5 rounded bg-gray-700 text-white whitespace-nowrap pointer-events-none">
-            Out of Stock
-          </span>
+        {/* Photo choices sit on the photo, so cards with options stay as short as the rest. */}
+        {product.images.length > 1 && (
+          <div className="absolute bottom-2 left-2 right-2 flex gap-1 overflow-x-auto">
+            {product.images.map((img, i) => (
+              <button
+                key={img.id}
+                type="button"
+                onClick={() => setImageIndex(i)}
+                title={[img.label, img.outOfStock ? "Out of stock" : null].filter(Boolean).join(" · ") || undefined}
+                aria-label={`Select ${img.label ?? `photo ${i + 1}`}${img.outOfStock ? " (out of stock)" : ""}`}
+                aria-pressed={i === imageIndex}
+                className={`relative h-7 w-7 shrink-0 rounded-md overflow-hidden border-2 shadow transition ${
+                  i === imageIndex ? "border-brand-green" : "border-white/90 hover:border-white"
+                }`}
+              >
+                <Image
+                  src={img.url}
+                  alt=""
+                  fill
+                  sizes="28px"
+                  className={`object-cover ${img.outOfStock ? "grayscale opacity-50" : ""}`}
+                />
+                {img.outOfStock && (
+                  <span className="absolute inset-0 flex items-center justify-center">
+                    <span className="block h-px w-[140%] bg-gray-700 rotate-45" />
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
         )}
         {product.videoUrl && (
           <button
             type="button"
             onClick={() => setVideoOpen(true)}
             aria-label={`Play video of ${product.name}`}
-            className="absolute top-1.5 right-1.5 h-7 w-7 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black/80"
+            className="absolute top-2 right-2 h-8 w-8 rounded-full bg-white/90 text-brand-navy shadow flex items-center justify-center hover:bg-white"
           >
             <Play size={13} className="ml-0.5" fill="currentColor" />
           </button>
@@ -143,55 +183,23 @@ export function ProductCard({ product }: { product: ProductCardData }) {
         />
       )}
       {videoOpen && product.videoUrl && <VideoModal src={product.videoUrl} onClose={() => setVideoOpen(false)} />}
-      <div className="p-2 flex flex-col grow gap-1">
-        {product.images.length > 1 && (
-          <div className="flex gap-1 overflow-x-auto pb-0.5">
-            {product.images.map((img, i) => (
-              <button
-                key={img.id}
-                type="button"
-                onClick={() => setImageIndex(i)}
-                title={[img.label, img.outOfStock ? "Out of stock" : null].filter(Boolean).join(" · ") || undefined}
-                aria-label={`Select ${img.label ?? `photo ${i + 1}`}${img.outOfStock ? " (out of stock)" : ""}`}
-                aria-pressed={i === imageIndex}
-                className={`relative h-7 w-7 shrink-0 rounded overflow-hidden border-2 ${
-                  i === imageIndex ? "border-brand-green" : "border-transparent"
-                }`}
-              >
-                <Image
-                  src={img.url}
-                  alt=""
-                  fill
-                  sizes="28px"
-                  className={`object-cover ${img.outOfStock ? "grayscale opacity-40" : ""}`}
-                />
-                {img.outOfStock && (
-                  <span className="absolute inset-0 flex items-center justify-center">
-                    <span className="block h-px w-[140%] bg-gray-600 rotate-45" />
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-        )}
-        <div>
-          <p className="text-[11px] font-semibold text-gray-800 leading-snug line-clamp-2 uppercase tracking-tight">
+      <div className="p-2.5 sm:p-3 flex flex-col grow gap-1.5">
+        <div className="min-w-0">
+          <p className="truncate text-[10px] font-medium text-gray-400">
+            <span className="uppercase tracking-wider">{product.sku}</span>
+            {image?.label && <span className="text-brand-green"> · {image.label}</span>}
+          </p>
+          <p className="text-[13px] font-semibold text-gray-800 leading-snug line-clamp-2 min-h-[2.5em]" title={product.name}>
             {product.name}
           </p>
-          {image?.label && <p className="text-[10px] text-gray-600 font-medium">{image.label}</p>}
-          <p className="text-[10px] text-gray-400">{product.sku}</p>
-          {stockLeft != null && stockLeft > 0 && (
-            <p className={`text-[10px] font-semibold ${stockLeft <= 5 ? "text-brand-red" : "text-green-700"}`}>
-              {stockLeft <= 5 ? `Only ${stockLeft} left` : `${stockLeft} in stock`}
-            </p>
-          )}
         </div>
 
         {product.units.length > 1 ? (
           <select
             value={unitIndex}
             onChange={(e) => setUnitIndex(Number(e.target.value))}
-            className="text-[11px] border border-gray-200 rounded-full px-2 py-0.5 text-gray-600 bg-gray-50 w-fit max-w-full"
+            aria-label="Pack size"
+            className="text-[11px] border border-gray-200 rounded-md px-2 py-1 text-gray-700 bg-gray-50 w-full focus:outline-none focus:ring-2 focus:ring-brand-green/30"
           >
             {product.units.map((u, i) => (
               <option key={u.label} value={i}>
@@ -200,15 +208,19 @@ export function ProductCard({ product }: { product: ProductCardData }) {
             ))}
           </select>
         ) : (
-          <span className="text-[10px] text-gray-500 bg-gray-100 rounded-full px-2 py-0.5 w-fit">
+          <span className="text-[11px] text-gray-600 bg-gray-50 border border-gray-100 rounded-md px-2 py-0.5 w-fit max-w-full truncate">
             {unit.label} · {unit.packSize}
           </span>
         )}
 
-        <div className="mt-auto flex items-end justify-between gap-2">
-          <div className="flex items-baseline gap-1">
-            <span className="text-[10px] text-gray-400">MVR</span>
-            <span className={`text-base font-bold ${photoOutOfStock ? "text-gray-400" : "text-brand-green"}`}>
+        <div className="mt-auto pt-1.5 flex items-center justify-between gap-2 border-t border-gray-100">
+          <div className="min-w-0">
+            <span className="block text-[10px] leading-none text-gray-400">MVR</span>
+            <span
+              className={`block text-lg font-extrabold leading-tight tracking-tight ${
+                photoOutOfStock ? "text-gray-400" : "text-brand-navy"
+              }`}
+            >
               {formatMVR(price)}
             </span>
           </div>
@@ -223,11 +235,14 @@ export function ProductCard({ product }: { product: ProductCardData }) {
                   : undefined
             }
             aria-label={photoOutOfStock ? "Out of stock" : added ? "Added to cart" : "Add to cart"}
-            className={`flex items-center justify-center h-8 w-8 rounded-full transition-colors shrink-0 outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-green disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed ${
-              added ? "bg-brand-green/15 text-brand-green" : "bg-brand-green text-white hover:bg-brand-green-dark"
+            className={`flex items-center justify-center gap-1 h-9 min-w-9 px-2.5 sm:px-3 rounded-full text-xs font-semibold transition-all shrink-0 outline-none active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-green disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed ${
+              added
+                ? "bg-brand-green/15 text-brand-green"
+                : "bg-brand-green text-white shadow-sm shadow-brand-green/30 hover:bg-brand-green-dark"
             }`}
           >
             {added ? <Check size={15} /> : <ShoppingCart size={14} />}
+            <span className="hidden sm:inline">{added ? "Added" : "Add"}</span>
           </button>
         </div>
       </div>

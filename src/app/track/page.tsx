@@ -4,8 +4,8 @@ import { TrackLookupForm } from "./TrackLookupForm";
 
 export const metadata: Metadata = { title: "Track your order" };
 
-// Lets anyone (guests included) find their order with the order number plus
-// the email or phone given at checkout, or by pasting their tracking link.
+// Lets anyone (guests included) check order status with an order number,
+// phone or email; full details need the private link (emailed on request).
 export default async function TrackLookupPage({ searchParams }: { searchParams: Promise<{ order?: string }> }) {
   const { order } = await searchParams;
   return (
@@ -15,7 +15,7 @@ export default async function TrackLookupPage({ searchParams }: { searchParams: 
         <div className="bg-white border border-gray-200 rounded-lg p-6 sm:p-8">
           <h1 className="text-xl font-bold text-brand-navy">Track your order</h1>
           <p className="text-sm text-gray-500 mt-1 mb-5">
-            Enter your order number and the email or phone number you used when ordering. No account needed.
+            Enter your order number, phone number or email to see your order status. No account needed.
           </p>
           <TrackLookupForm defaultOrder={order ?? ""} />
         </div>

@@ -17,6 +17,7 @@ export type ProductRow = {
   imageUrl: string | null;
   imageCount: number;
   price: number | null;
+  priceByPhoto?: boolean;
   unitLabel: string | null;
   unitCount: number;
   stock: number | null;
@@ -51,8 +52,13 @@ function Price({ p }: { p: ProductRow }) {
   if (p.price == null) return <span className="text-gray-300">-</span>;
   return (
     <span className="whitespace-nowrap">
+      {p.priceByPhoto && <span className="text-xs text-gray-400">from </span>}
       MVR {formatMVR(p.price)}
-      {p.unitLabel && <span className="text-xs text-gray-400"> / {p.unitLabel}</span>}
+      {p.priceByPhoto ? (
+        <span className="text-xs text-gray-400"> · by photo</span>
+      ) : (
+        p.unitLabel && <span className="text-xs text-gray-400"> / {p.unitLabel}</span>
+      )}
       {p.unitCount > 1 && <span className="text-xs text-gray-400"> +{p.unitCount - 1}</span>}
     </span>
   );

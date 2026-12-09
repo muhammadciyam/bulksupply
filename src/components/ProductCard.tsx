@@ -203,13 +203,14 @@ export function ProductCard({ product }: { product: ProductCardData }) {
           >
             {product.units.map((u, i) => (
               <option key={u.label} value={i}>
-                {u.label} · {u.packSize}
+                {u.packSize ? `${u.label} · ${u.packSize}` : u.label}
               </option>
             ))}
           </select>
-        ) : (
+        ) : unit.label === "Each" && !unit.packSize ? null : (
+          // A plain "Each" unit (typical for price-by-photo products) adds nothing, so it's hidden.
           <span className="text-[11px] text-gray-600 bg-gray-50 border border-gray-100 rounded-md px-2 py-0.5 w-fit max-w-full truncate">
-            {unit.label} · {unit.packSize}
+            {unit.packSize ? `${unit.label} · ${unit.packSize}` : unit.label}
           </span>
         )}
 

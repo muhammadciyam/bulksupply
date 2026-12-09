@@ -274,6 +274,39 @@ async function updateProductImageVariants(productId: string, formData: FormData)
   }
 }
 
+// Price-by-photo products: the unit selling price isn't typed in, it follows
+// the lowest photo price, so anything reading the unit price (reports, photos
+// left without a price, older code paths) still sees a sensible figure.
+async function syncUnitPriceFromPhotos(productId: string) {
+  const cheapest = await prisma.productImage.findFirst({
+    where: { productId, price: { not: null } },
+    orderBy: { price: "asc" },
+    select: { price: true },
+  });
+  if (cheapest?.price == null) return;
+  const price = cheapest.price;
+  const units = await prisma.productUnit.findMany({ where: { productId }, select: { id: true, gstApplicable: true, gstRate: true } });
+  for (const u of units) {
+    const rate = u.gstRate ?? 0;
+    await prisma.productUnit.update({
+      where: { id: u.id },
+      data: {
+        price,
+        priceExGst: u.gstApplicable ? Math.round((price / (1 + rate / 100)) * 100) / 100 : null,
+      },
+    });
+  }
+}
+
+// Photo mode needs at least one priced photo, counting both existing photos
+// (imgPrice) and ones being added with this save (newImgPrice).
+function hasPricedPhoto(formData: FormData) {
+  return [...formData.getAll("imgPrice"), ...formData.getAll("newImgPrice")].some((v) => {
+    const n = Number(String(v).trim());
+    return String(v).trim() !== "" && Number.isFinite(n) && n > 0;
+  });
+}
+
 // Extra categories (besides the main one) a product is also listed under.
 // Replaces the whole set each save; unknown ids and the main category are ignored.
 async function saveExtraCategories(productId: string, mainCategoryId: string, formData: FormData) {
@@ -305,8 +338,12 @@ export async function createProduct(formData: FormData) {
   const quantityOnHand = Number(formData.get("quantityOnHand") ?? 0);
   const lowStockThreshold = Number(formData.get("lowStockThreshold") ?? 10);
   const videoUrl = readVideoUrl(formData);
+  const priceByPhoto = formData.get("priceByPhoto") === "on";
 
   if (!name || !categoryId) return;
+  if (priceByPhoto && !hasPricedPhoto(formData)) {
+    throw new Error("Price by photo is on — give at least one photo a price");
+  }
 
   const units = unitLabels
     .map((label, i) => {
@@ -314,7 +351,7 @@ export async function createProduct(formData: FormData) {
       const priceExGstRaw = String(formData.get(`unitPriceExGst_${i}`) ?? "").trim();
       const costPriceIncGstRaw = String(formData.get(`unitCostPriceIncGst_${i}`) ?? "").trim();
       return {
-        label: label.trim(),
+        label: label.trim() || (priceByPhoto ? "Each" : ""),
         packSize: unitPackSizes[i]?.trim() ?? "",
         price: Number(unitPrices[i] ?? 0),
         gstApplicable,
@@ -344,6 +381,7 @@ export async function createProduct(formData: FormData) {
           description,
           stockStatus,
           videoUrl,
+          priceByPhoto,
           units: { create: units },
           inventory: { create: { quantityOnHand, lowStockThreshold } },
         },
@@ -363,6 +401,7 @@ export async function createProduct(formData: FormData) {
   } catch (err) {
     imageError = err instanceof Error ? err.message : "Could not save one or more product images";
   }
+  if (priceByPhoto) await syncUnitPriceFromPhotos(product.id);
 
   revalidatePath("/admin/products");
   revalidatePath("/admin/inventory");
@@ -382,11 +421,15 @@ export async function updateProduct(productId: string, formData: FormData) {
   const description = String(formData.get("description") ?? "").trim() || null;
   const stockStatus = String(formData.get("stockStatus") ?? "IN_STOCK") as StockStatus;
   const videoUrl = readVideoUrl(formData);
+  const priceByPhoto = formData.get("priceByPhoto") === "on";
+  if (priceByPhoto && !hasPricedPhoto(formData)) {
+    throw new Error("Price by photo is on — give at least one photo a price");
+  }
 
   const previous = await prisma.product.findUnique({ where: { id: productId }, select: { videoUrl: true } });
   await prisma.product.update({
     where: { id: productId },
-    data: { name, categoryId, description, stockStatus, videoUrl },
+    data: { name, categoryId, description, stockStatus, videoUrl, priceByPhoto },
   });
   await saveExtraCategories(productId, categoryId, formData);
   // Replaced or removed video: delete the old file so it doesn't linger.
@@ -420,7 +463,7 @@ export async function updateProduct(productId: string, formData: FormData) {
   }
 
   for (let i = 0; i < unitLabels.length; i++) {
-    const label = unitLabels[i]?.trim();
+    const label = unitLabels[i]?.trim() || (priceByPhoto ? "Each" : "");
     if (!label) continue;
     const price = Number(unitPrices[i] ?? 0);
     const packSize = unitPackSizes[i]?.trim() ?? "";
@@ -445,6 +488,7 @@ export async function updateProduct(productId: string, formData: FormData) {
       });
     }
   }
+  if (priceByPhoto) await syncUnitPriceFromPhotos(productId);
 
   revalidatePath("/admin/products");
   revalidatePath(`/admin/products/${productId}`);
@@ -472,6 +516,8 @@ export async function removeProductImage(imageId: string) {
   if (!row) return;
   await removeUploadedImage(row.imageUrl);
   await prisma.productImage.delete({ where: { id: imageId } });
+  const owner = await prisma.product.findUnique({ where: { id: row.productId }, select: { priceByPhoto: true } });
+  if (owner?.priceByPhoto) await syncUnitPriceFromPhotos(row.productId);
   revalidatePath("/admin/products");
   revalidatePath(`/admin/products/${row.productId}`);
   revalidatePath("/");

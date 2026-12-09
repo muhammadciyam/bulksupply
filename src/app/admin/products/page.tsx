@@ -77,6 +77,7 @@ export default async function AdminProductsPage() {
             imageUrl: p.images[0]?.imageUrl ?? null,
             imageCount: p._count.images,
             price: unit?.price ?? null,
+            priceByPhoto: p.priceByPhoto,
             unitLabel: unit?.label ?? null,
             unitCount: p.units.length,
             stock: p.inventory?.quantityOnHand ?? null,

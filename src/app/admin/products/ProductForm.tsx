@@ -83,6 +83,7 @@ type Props = {
     sku?: string;
     categoryId: string;
     extraCategoryIds?: string[];
+    priceByPhoto?: boolean;
     description: string;
     stockStatus: string;
     units: UnitRow[];
@@ -131,6 +132,29 @@ function StockField({
       {n === 0 && <p className="mt-0.5 text-[10px] font-semibold text-brand-red">Sold out — hidden from ordering</p>}
       {n != null && n > 0 && n <= 5 && <p className="mt-0.5 text-[10px] text-amber-600">Low — customers see “Only {n} left”</p>}
     </div>
+  );
+}
+
+// In price-by-photo mode the unit table only holds optional details (name,
+// pack size, GST, cost), so it folds away; otherwise it's shown as before.
+// A closed <details> still submits its inputs with the form.
+function UnitDetailsWrapper({
+  collapsed,
+  summary,
+  children,
+}: {
+  collapsed: boolean;
+  summary: string;
+  children: React.ReactNode;
+}) {
+  if (!collapsed) return <>{children}</>;
+  return (
+    <details className="rounded-md border border-gray-200 px-3 py-2 [&[open]>summary]:mb-3">
+      <summary className="cursor-pointer text-xs font-semibold text-gray-600">
+        Unit &amp; cost details <span className="font-normal text-gray-400">(optional) — {summary}</span>
+      </summary>
+      {children}
+    </details>
   );
 }
 
@@ -208,7 +232,15 @@ function ExtraCategoryPicker({
   );
 }
 
-function ProductImages({ initialImages, productId }: { initialImages: ImageRow[]; productId?: string }) {
+function ProductImages({
+  initialImages,
+  productId,
+  priceByPhoto = false,
+}: {
+  initialImages: ImageRow[];
+  productId?: string;
+  priceByPhoto?: boolean;
+}) {
   // `initialImages` is re-fetched by the server after every save (new images
   // included), so it — not local state — stays the source of truth here.
   // Removals and instant adds (when editing an existing product) need client
@@ -411,7 +443,7 @@ function ProductImages({ initialImages, productId }: { initialImages: ImageRow[]
                 min={0}
                 value={d.price}
                 onChange={(e) => updateDraft(d.key, { price: e.target.value })}
-                placeholder="Own price (optional)"
+                placeholder={priceByPhoto ? "Price (MVR)" : "Own price (optional)"}
                 aria-label="Photo price"
                 className="w-full border border-gray-300 rounded px-2 py-1 bg-gray-50 text-xs"
               />
@@ -456,7 +488,7 @@ function ProductImages({ initialImages, productId }: { initialImages: ImageRow[]
                 step="0.01"
                 min={0}
                 defaultValue={img.price ?? ""}
-                placeholder="Own price (optional)"
+                placeholder={priceByPhoto ? "Price (MVR)" : "Own price (optional)"}
                 aria-label="Photo price"
                 className="w-full border border-gray-300 rounded px-2 py-1 bg-gray-50 text-xs"
               />
@@ -664,6 +696,8 @@ export function ProductForm({
   showInventoryFields = false,
   showSku = false,
 }: Props) {
+  const [priceByPhoto, setPriceByPhoto] = useState(initial?.priceByPhoto ?? false);
+  const [formError, setFormError] = useState("");
   const [mainCategoryId, setMainCategoryId] = useState(
     initial?.categoryId ?? categories.find((c) => !c.parentId)?.id ?? categories[0]?.id ?? "",
   );
@@ -726,8 +760,26 @@ export function ProductForm({
   }
 
   return (
-    <form action={action} className="space-y-6 max-w-4xl">
-      <ProductImages initialImages={initial?.images ?? []} productId={productId} />
+    <form
+      action={action}
+      onSubmit={(e) => {
+        setFormError("");
+        if (!priceByPhoto) return;
+        const fd = new FormData(e.currentTarget);
+        const priced = [...fd.getAll("imgPrice"), ...fd.getAll("newImgPrice")].some((v) => Number(v) > 0);
+        if (!priced) {
+          e.preventDefault();
+          setFormError("Price by photo is on — give at least one photo a price (in Product Images above).");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+      }}
+      className="space-y-6 max-w-4xl"
+    >
+      {priceByPhoto && <input type="hidden" name="priceByPhoto" value="on" />}
+      {formError && (
+        <p className="rounded-md border border-red-100 bg-red-50 px-3 py-2 text-sm text-brand-red">{formError}</p>
+      )}
+      <ProductImages initialImages={initial?.images ?? []} productId={productId} priceByPhoto={priceByPhoto} />
       <ProductVideo initialUrl={initial?.videoUrl ?? null} />
 
       <div className="bg-white border border-gray-200 rounded-lg p-6 space-y-4">
@@ -810,16 +862,54 @@ export function ProductForm({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-brand-navy">
             <Tag size={16} />
-            <h3 className="text-sm font-semibold">Pricing Units</h3>
+            <h3 className="text-sm font-semibold">Pricing</h3>
           </div>
-          <button
-            type="button"
-            onClick={() => setUnits((u) => [...u, emptyUnit()])}
-            className="flex items-center gap-1 text-brand-green text-xs font-semibold hover:text-brand-green-dark"
-          >
-            <Plus size={14} /> Add Unit
-          </button>
+          {!priceByPhoto && (
+            <button
+              type="button"
+              onClick={() => setUnits((u) => [...u, emptyUnit()])}
+              className="flex items-center gap-1 text-brand-green text-xs font-semibold hover:text-brand-green-dark"
+            >
+              <Plus size={14} /> Add Unit
+            </button>
+          )}
         </div>
+        <div role="radiogroup" aria-label="How is this product priced?" className="grid grid-cols-2 gap-2 sm:max-w-md">
+          {[
+            { photo: false, title: "Price by unit", sub: "Carton, dozen, packet… each with a price" },
+            { photo: true, title: "Price by photo", sub: "Each photo (flavour, colour, size) has its own price" },
+          ].map((opt) => (
+            <button
+              key={opt.title}
+              type="button"
+              role="radio"
+              aria-checked={priceByPhoto === opt.photo}
+              onClick={() => setPriceByPhoto(opt.photo)}
+              className={`rounded-lg border px-3 py-2 text-left ${
+                priceByPhoto === opt.photo
+                  ? "border-brand-green bg-brand-green/5 ring-1 ring-brand-green"
+                  : "border-gray-200 hover:border-gray-300"
+              }`}
+            >
+              <span className="block text-sm font-semibold text-gray-800">{opt.title}</span>
+              <span className="block text-[11px] text-gray-500">{opt.sub}</span>
+            </button>
+          ))}
+        </div>
+        {priceByPhoto && (
+          <div className="rounded-md bg-brand-green/5 px-3 py-2 text-xs text-gray-600 space-y-1">
+            <p>
+              Set each photo&apos;s price in <span className="font-semibold">Product Images</span> above. Customers
+              pay the price of the photo they pick; a photo left blank uses the lowest photo price.
+            </p>
+            {units.length > 1 && (
+              <p className="font-semibold text-amber-700">
+                Only the first unit ({units[0]?.label || "Each"}) is kept when you save in this mode.
+              </p>
+            )}
+          </div>
+        )}
+        <UnitDetailsWrapper collapsed={priceByPhoto} summary={`Unit: ${units[0]?.label || "Each"}${units[0]?.packSize ? ` · ${units[0].packSize}` : ""} · ${units[0]?.gstApplicable ? "With GST" : "No GST"}`}>
         <p className="text-[11px] text-gray-400 -mt-1">
           Choose <span className="font-semibold">With GST</span> or <span className="font-semibold">No GST</span> for
           each unit. GST rate is {gstPercent}%, set shop-wide in{" "}
@@ -845,20 +935,20 @@ export function ProductForm({
                 <th className="font-normal pb-2 pr-2">Pack Size</th>
                 <th className="font-normal pb-2 pr-2 w-40">GST</th>
                 <th className="font-normal pb-2 pr-2 w-36">Cost Price</th>
-                <th className="font-normal pb-2 pr-2 w-36">Selling Price</th>
+                {!priceByPhoto && <th className="font-normal pb-2 pr-2 w-36">Selling Price</th>}
                 <th className="font-normal pb-2 w-8"></th>
               </tr>
             </thead>
             <tbody>
-              {units.map((u, i) => (
+              {(priceByPhoto ? units.slice(0, 1) : units).map((u, i) => (
                 <tr key={i} className="border-b border-gray-50 last:border-0">
                   <td className="py-2 pr-2 align-top">
                     {u.id && <input type="hidden" name="unitId" value={u.id} />}
                     <input
                       name="unitLabel"
-                      placeholder="e.g. Carton"
+                      placeholder={priceByPhoto ? "Each" : "e.g. Carton"}
                       defaultValue={u.label}
-                      required
+                      required={!priceByPhoto}
                       className={inputClass}
                     />
                   </td>
@@ -938,6 +1028,12 @@ export function ProductForm({
                       />
                     )}
                   </td>
+                  {priceByPhoto ? (
+                    // Kept in step with the photo prices on save.
+                    <td className="hidden">
+                      <input type="hidden" name="unitPrice" value={u.price || "0"} />
+                    </td>
+                  ) : (
                   <td className="py-2 pr-2 align-top">
                     {u.gstApplicable ? (
                       <div className="space-y-1">
@@ -978,11 +1074,12 @@ export function ProductForm({
                       />
                     )}
                   </td>
+                  )}
                   <td className="py-2 pt-4 align-top text-right">
                     <button
                       type="button"
                       onClick={() => setUnits((prev) => prev.filter((_, idx) => idx !== i))}
-                      disabled={units.length === 1}
+                      disabled={units.length === 1 || priceByPhoto}
                       title="Remove unit"
                       className="text-gray-300 hover:text-brand-red disabled:opacity-30 disabled:hover:text-gray-300"
                     >
@@ -994,6 +1091,7 @@ export function ProductForm({
             </tbody>
           </table>
         </div>
+        </UnitDetailsWrapper>
       </div>
 
       {showInventoryFields && (

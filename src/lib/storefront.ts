@@ -4,7 +4,8 @@ import { isVariantOutOfStock } from "@/lib/variant-stock";
 // Shared (client-safe) storefront shapes and filtering. The same product list is
 // rendered by the server and cached in the browser, so both sides filter alike.
 
-export type StorefrontProduct = ProductCardData & { categoryId: string };
+// categoryIds = main category + any extra categories the product is listed under.
+export type StorefrontProduct = ProductCardData & { categoryId: string; categoryIds?: string[] };
 export type StorefrontCategory = { id: string; slug: string; parentId: string | null };
 
 export type StorefrontSnapshot = {
@@ -18,8 +19,9 @@ type ProductRow = {
   sku: string;
   stockStatus: string;
   categoryId: string;
+  extraCategories?: { categoryId: string }[];
   videoUrl: string | null;
-  units: { label: string; packSize: string; price: number; gstApplicable: boolean }[];
+  units: { label: string; packSize: string; price: number; gstApplicable: boolean; gstRate: number | null }[];
   images: { id: string; imageUrl: string; label: string | null; price: number | null; outOfStock: boolean; stockQty: number | null }[];
 };
 
@@ -31,8 +33,14 @@ export function toStorefrontProduct(p: ProductRow): StorefrontProduct {
     sku: p.sku,
     stockStatus: p.stockStatus,
     categoryId: p.categoryId,
+    categoryIds: [p.categoryId, ...(p.extraCategories ?? []).map((c) => c.categoryId)],
     videoUrl: p.videoUrl,
-    units: p.units.map((u) => ({ label: u.label, packSize: u.packSize, price: u.price, gst: u.gstApplicable })),
+    units: p.units.map((u) => ({
+      label: u.label,
+      packSize: u.packSize,
+      price: u.price,
+      gstRate: u.gstApplicable ? (u.gstRate ?? 0) : 0,
+    })),
     images: p.images.map((img) => ({
       id: img.id,
       url: img.imageUrl,
@@ -71,5 +79,8 @@ export function filterProducts(
 ): StorefrontProduct[] {
   const terms = searchTerms(q);
   const ids = categoryIdsFor(category, snapshot.categories);
-  return snapshot.products.filter((p) => (!ids || ids.has(p.categoryId)) && matchesSearch(p, terms));
+  // Older device copies may lack categoryIds; fall back to the main category.
+  return snapshot.products.filter(
+    (p) => (!ids || (p.categoryIds ?? [p.categoryId]).some((id) => ids.has(id))) && matchesSearch(p, terms)
+  );
 }

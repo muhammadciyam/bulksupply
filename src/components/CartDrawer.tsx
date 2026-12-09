@@ -6,6 +6,7 @@ import { useSession } from "next-auth/react";
 import { X, ShoppingCart, Minus, Plus, Trash2 } from "lucide-react";
 import { useCartStore, cartLineKey } from "@/lib/cart-store";
 import { CartThumb, useCartImageBackfill } from "./CartThumb";
+import { CartGstBreakdown, CartLineGst } from "./CartGst";
 import { formatMVR } from "@/lib/format";
 
 type Account = { id: string; name: string };
@@ -98,6 +99,7 @@ export function CartDrawer() {
                       {l.variantLabel ? `${l.variantLabel} · ` : ""}
                       {l.unitLabel} · {l.packSize}
                     </p>
+                    <CartLineGst rate={l.gstRate} />
                     <div className="flex items-center justify-between mt-2">
                       <div className="flex items-center border border-gray-200 rounded-md">
                         <button
@@ -135,6 +137,7 @@ export function CartDrawer() {
 
         {lines.length > 0 && (
           <div className="border-t border-gray-100 p-5 space-y-3">
+            <CartGstBreakdown lines={lines} />
             <div className="flex items-center justify-between">
               <span className="text-sm text-gray-500">Total</span>
               <span className="text-lg font-bold text-brand-navy">MVR {formatMVR(totalAmount)}</span>

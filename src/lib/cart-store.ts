@@ -17,7 +17,21 @@ export type CartLine = {
   // Stock available for the chosen photo when it's tracked, as last seen on
   // the storefront. Checkout re-checks against the live number.
   maxQty?: number | null;
+  // GST % included in price (0 = none). Undefined on lines saved before carts tracked GST.
+  gstRate?: number;
 };
+
+// GST already included in the cart's prices, for the cart's totals breakdown.
+export function cartGstSummary(lines: CartLine[]) {
+  let total = 0;
+  let gst = 0;
+  for (const l of lines) {
+    const amount = l.price * l.quantity;
+    total += amount;
+    if (l.gstRate && l.gstRate > 0) gst += amount - amount / (1 + l.gstRate / 100);
+  }
+  return { total, gst, subtotal: total - gst };
+}
 
 function clampQty(qty: number, max: number | null | undefined) {
   return max != null ? Math.min(qty, max) : qty;
@@ -42,8 +56,8 @@ type CartState = {
   removeLine: (key: CartLineKey) => void;
   setQuantity: (key: CartLineKey, qty: number) => void;
   clear: () => void;
-  // Sets photos (productId -> url) on lines that have none.
-  fillImages: (byProduct: Record<string, string>) => void;
+  // Fills in photos (by productId) and GST rates (by "productId|unitLabel") that older lines lack.
+  fillLineInfo: (info: { images: Record<string, string>; gst: Record<string, number> }) => void;
   setActiveAccount: (id: string | null) => void;
   openDrawer: () => void;
   closeDrawer: () => void;
@@ -64,7 +78,7 @@ export const useCartStore = create<CartState>()(
             return {
               lines: state.lines.map((l) =>
                 l === existing
-                  ? { ...l, imageUrl: l.imageUrl ?? line.imageUrl, maxQty: line.maxQty, quantity: clampQty(l.quantity + qty, line.maxQty) }
+                  ? { ...l, imageUrl: l.imageUrl ?? line.imageUrl, gstRate: line.gstRate ?? l.gstRate, maxQty: line.maxQty, quantity: clampQty(l.quantity + qty, line.maxQty) }
                   : l
               ),
             };
@@ -84,9 +98,15 @@ export const useCartStore = create<CartState>()(
             .filter((l) => l.quantity > 0),
         })),
       clear: () => set({ lines: [] }),
-      fillImages: (byProduct) =>
+      fillLineInfo: ({ images, gst }) =>
         set((state) => ({
-          lines: state.lines.map((l) => (!l.imageUrl && byProduct[l.productId] ? { ...l, imageUrl: byProduct[l.productId] } : l)),
+          lines: state.lines.map((l) => {
+            const next = { ...l };
+            if (!next.imageUrl && images[l.productId]) next.imageUrl = images[l.productId];
+            const rate = gst[`${l.productId}|${l.unitLabel}`];
+            if (next.gstRate === undefined && rate !== undefined) next.gstRate = rate;
+            return next;
+          }),
         })),
       setActiveAccount: (id) => set({ activeAccountId: id }),
       openDrawer: () => set({ drawerOpen: true }),

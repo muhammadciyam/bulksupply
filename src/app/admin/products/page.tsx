@@ -16,6 +16,7 @@ export default async function AdminProductsPage() {
     prisma.product.findMany({
       include: {
         category: true,
+        extraCategories: { include: { category: { select: { name: true } } } },
         units: true,
         inventory: true,
         images: { orderBy: { sortOrder: "asc" }, take: 1 },
@@ -71,6 +72,8 @@ export default async function AdminProductsPage() {
             sku: p.sku,
             categoryId: p.categoryId,
             categoryName: p.category.name,
+            extraCategoryIds: p.extraCategories.map((c) => c.categoryId),
+            extraCategoryNames: p.extraCategories.map((c) => c.category.name),
             imageUrl: p.images[0]?.imageUrl ?? null,
             imageCount: p._count.images,
             price: unit?.price ?? null,

@@ -94,6 +94,7 @@ model Category {
   parent   Category?  @relation("CategoryHierarchy", fields: [parentId], references: [id])
   children Category[] @relation("CategoryHierarchy")
   products Product[]
+  extraProducts ProductCategory[]
 }
 
 model Product {
@@ -104,6 +105,8 @@ model Product {
   description String?
   categoryId  String
   category    Category    @relation(fields: [categoryId], references: [id])
+  // Additional categories the product is also listed under (the main one is categoryId).
+  extraCategories ProductCategory[]
   stockStatus StockStatus @default(IN_STOCK)
   videoUrl    String? // short (≤10s) product video, uploaded straight from the browser to Supabase Storage
   createdAt   DateTime    @default(now())
@@ -113,6 +116,17 @@ model Product {
   inventory           InventoryItem?
   orderItems          OrderItem[]
   purchaseInvoiceItems PurchaseInvoiceItem[]
+}
+
+// A product listed under more than its main category.
+model ProductCategory {
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([productId, categoryId])
+  @@index([categoryId])
 }
 
 model ProductImage {

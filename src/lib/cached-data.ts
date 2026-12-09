@@ -14,6 +14,7 @@ export const getStorefrontProducts = unstable_cache(
       include: {
         units: { orderBy: { isDefault: "desc" } },
         images: { orderBy: { sortOrder: "asc" } },
+        extraCategories: { select: { categoryId: true } },
       },
       orderBy: { createdAt: "desc" },
     });

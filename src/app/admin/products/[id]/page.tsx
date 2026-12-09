@@ -22,7 +22,11 @@ export default async function EditProductPage({
   const [product, categories, gstPercent] = await Promise.all([
     prisma.product.findUnique({
       where: { id },
-      include: { units: true, images: { orderBy: { sortOrder: "asc" } } },
+      include: {
+        units: true,
+        images: { orderBy: { sortOrder: "asc" } },
+        extraCategories: { select: { categoryId: true } },
+      },
     }),
     prisma.category.findMany({ orderBy: { sortOrder: "asc" } }),
     getGstPercent(),
@@ -53,6 +57,7 @@ export default async function EditProductPage({
         initial={{
           name: product.name,
           categoryId: product.categoryId,
+          extraCategoryIds: product.extraCategories.map((c) => c.categoryId),
           description: product.description ?? "",
           stockStatus: product.stockStatus,
           videoUrl: product.videoUrl,

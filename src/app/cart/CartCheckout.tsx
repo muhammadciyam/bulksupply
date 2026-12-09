@@ -23,6 +23,7 @@ import { FileChooserInput } from "@/components/FileChooserInput";
 import { BankDetailsCard, type BankDetailsProps } from "@/components/BankDetailsCard";
 import { useCartStore, cartLineKey } from "@/lib/cart-store";
 import { CartThumb, useCartImageBackfill } from "@/components/CartThumb";
+import { CartGstBreakdown, CartLineGst } from "@/components/CartGst";
 import { formatMVR } from "@/lib/format";
 
 const MAX_SLIP_SIZE = 5 * 1024 * 1024;
@@ -355,6 +356,7 @@ export function CartCheckout({ bank }: { bank: BankDetailsProps | null }) {
                             {l.variantLabel ? `${l.variantLabel} · ` : ""}
                             {l.unitLabel} · {l.packSize}
                           </p>
+                          <CartLineGst rate={l.gstRate} />
                           <div className="mt-1.5 flex items-center justify-between">
                             <div className="flex items-center border border-gray-200 rounded-md">
                               <button
@@ -391,7 +393,10 @@ export function CartCheckout({ bank }: { bank: BankDetailsProps | null }) {
                       </div>
                     ))}
                   </div>
-                  <div className="flex items-center justify-between border-t border-gray-100 pt-3">
+                  <div className="border-t border-gray-100 pt-3">
+                    <CartGstBreakdown lines={lines} />
+                  </div>
+                  <div className="flex items-center justify-between">
                     <span className="text-sm text-gray-500">Total</span>
                     <span className="text-lg font-bold text-brand-navy">MVR {formatMVR(total)}</span>
                   </div>

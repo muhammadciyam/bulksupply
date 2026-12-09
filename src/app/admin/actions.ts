@@ -274,6 +274,21 @@ async function updateProductImageVariants(productId: string, formData: FormData)
   }
 }
 
+// Extra categories (besides the main one) a product is also listed under.
+// Replaces the whole set each save; unknown ids and the main category are ignored.
+async function saveExtraCategories(productId: string, mainCategoryId: string, formData: FormData) {
+  const wanted = [...new Set(formData.getAll("extraCategoryIds").map(String))].filter(
+    (id) => id && id !== mainCategoryId,
+  );
+  const valid = wanted.length
+    ? (await prisma.category.findMany({ where: { id: { in: wanted } }, select: { id: true } })).map((c) => c.id)
+    : [];
+  await prisma.$transaction([
+    prisma.productCategory.deleteMany({ where: { productId } }),
+    prisma.productCategory.createMany({ data: valid.map((categoryId) => ({ productId, categoryId })) }),
+  ]);
+}
+
 export async function createProduct(formData: FormData) {
   await requireCatalogManager();
   const gstPercent = await getGstPercent();
@@ -340,6 +355,8 @@ export async function createProduct(formData: FormData) {
     }
   }
 
+  await saveExtraCategories(product.id, categoryId, formData);
+
   let imageError: string | null = null;
   try {
     await addProductImages(product.id, formData);
@@ -371,6 +388,7 @@ export async function updateProduct(productId: string, formData: FormData) {
     where: { id: productId },
     data: { name, categoryId, description, stockStatus, videoUrl },
   });
+  await saveExtraCategories(productId, categoryId, formData);
   // Replaced or removed video: delete the old file so it doesn't linger.
   if (previous?.videoUrl && previous.videoUrl !== videoUrl) {
     await removeVideo(previous.videoUrl).catch(() => {});

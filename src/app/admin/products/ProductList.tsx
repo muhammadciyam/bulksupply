@@ -12,6 +12,8 @@ export type ProductRow = {
   sku: string;
   categoryId: string;
   categoryName: string;
+  extraCategoryIds?: string[];
+  extraCategoryNames?: string[];
   imageUrl: string | null;
   imageCount: number;
   price: number | null;
@@ -69,7 +71,7 @@ export function ProductList({
   const q = query.trim().toLowerCase();
   const visible = products.filter(
     (p) =>
-      (!categoryId || p.categoryId === categoryId) &&
+      (!categoryId || p.categoryId === categoryId || (p.extraCategoryIds ?? []).includes(categoryId)) &&
       (!q || p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q))
   );
 
@@ -125,6 +127,11 @@ export function ProductList({
                 <p className="font-medium leading-snug text-gray-800">{p.name}</p>
                 <p className="truncate text-xs text-gray-400">
                   {p.sku} · {p.categoryName}
+                  {(p.extraCategoryNames?.length ?? 0) > 0 && (
+                    <span className="text-gray-400" title={`Also in: ${p.extraCategoryNames!.join(", ")}`}>
+                      {" "}+{p.extraCategoryNames!.length} more
+                    </span>
+                  )}
                 </p>
                 <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-700">
                   <Price p={p} />
@@ -160,6 +167,11 @@ export function ProductList({
                         <p className="font-medium leading-snug text-gray-800 group-hover:text-brand-green">{p.name}</p>
                         <p className="text-xs text-gray-400">
                           {p.sku} · {p.categoryName}
+                  {(p.extraCategoryNames?.length ?? 0) > 0 && (
+                    <span className="text-gray-400" title={`Also in: ${p.extraCategoryNames!.join(", ")}`}>
+                      {" "}+{p.extraCategoryNames!.length} more
+                    </span>
+                  )}
                           {p.imageCount > 1 && ` · ${p.imageCount} photos`}
                         </p>
                       </div>

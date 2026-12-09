@@ -82,6 +82,7 @@ type Props = {
     name: string;
     sku?: string;
     categoryId: string;
+    extraCategoryIds?: string[];
     description: string;
     stockStatus: string;
     units: UnitRow[];
@@ -129,6 +130,80 @@ function StockField({
       </div>
       {n === 0 && <p className="mt-0.5 text-[10px] font-semibold text-brand-red">Sold out — hidden from ordering</p>}
       {n != null && n > 0 && n <= 5 && <p className="mt-0.5 text-[10px] text-amber-600">Low — customers see “Only {n} left”</p>}
+    </div>
+  );
+}
+
+// Extra categories the product also appears under on the storefront. The main
+// category is always included, so it's shown ticked and locked here.
+function ExtraCategoryPicker({
+  categories,
+  mainCategoryId,
+  initialIds,
+}: {
+  categories: Category[];
+  mainCategoryId: string;
+  initialIds: string[];
+}) {
+  const [selected, setSelected] = useState<Set<string>>(() => new Set(initialIds));
+  const toggle = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const extraCount = [...selected].filter((id) => id !== mainCategoryId).length;
+  const groups = categories
+    .filter((c) => !c.parentId)
+    .map((parent) => ({ parent, children: categories.filter((c) => c.parentId === parent.id) }));
+
+  const renderBox = (c: Category, sub = false) => {
+    const isMain = c.id === mainCategoryId;
+    return (
+      <label
+        key={c.id}
+        className={`flex items-center gap-2 rounded px-2 py-1 text-sm ${sub ? "ml-5 text-gray-600" : "font-medium text-gray-800"} ${
+          isMain ? "bg-brand-green/10" : "hover:bg-gray-50 cursor-pointer"
+        }`}
+      >
+        <input
+          type="checkbox"
+          checked={isMain || selected.has(c.id)}
+          disabled={isMain}
+          onChange={() => toggle(c.id)}
+          className="h-4 w-4 accent-brand-green"
+        />
+        <span className="truncate">{c.name}</span>
+        {isMain && <span className="ml-auto text-[10px] font-semibold text-brand-green">Main</span>}
+      </label>
+    );
+  };
+
+  return (
+    <div>
+      <label className="block text-sm font-medium text-gray-700 mb-1">
+        Also show in{" "}
+        <span className="font-normal text-gray-400">
+          ({extraCount === 0 ? "optional" : `${extraCount} more categor${extraCount === 1 ? "y" : "ies"}`})
+        </span>
+      </label>
+      {[...selected]
+        .filter((id) => id !== mainCategoryId)
+        .map((id) => (
+          <input key={id} type="hidden" name="extraCategoryIds" value={id} />
+        ))}
+      <div className="max-h-56 overflow-y-auto rounded border border-gray-200 bg-white p-2 grid grid-cols-1 sm:grid-cols-2 gap-x-4">
+        {groups.map(({ parent, children }) => (
+          <div key={parent.id} className="py-0.5">
+            {renderBox(parent)}
+            {children.map((c) => renderBox(c, true))}
+          </div>
+        ))}
+      </div>
+      <p className="text-[11px] text-gray-400 mt-1">
+        Customers will find this product in each ticked category as well as its main one.
+      </p>
     </div>
   );
 }
@@ -589,6 +664,9 @@ export function ProductForm({
   showInventoryFields = false,
   showSku = false,
 }: Props) {
+  const [mainCategoryId, setMainCategoryId] = useState(
+    initial?.categoryId ?? categories.find((c) => !c.parentId)?.id ?? categories[0]?.id ?? "",
+  );
   const [units, setUnits] = useState<UnitRow[]>(
     initial?.units?.length ? initial.units : [{ ...emptyUnit(), label: "Carton" }]
   );
@@ -674,9 +752,16 @@ export function ProductForm({
               <p className="text-[11px] text-gray-400 mt-1">Leave blank to generate one from the category.</p>
             </div>
           )}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Category</label>
-            <select name="categoryId" defaultValue={initial?.categoryId} required className={inputClass}>
+          <div className="sm:col-span-2 space-y-3">
+            <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Main Category</label>
+            <select
+              name="categoryId"
+              value={mainCategoryId}
+              onChange={(e) => setMainCategoryId(e.target.value)}
+              required
+              className={inputClass}
+            >
               {categories
                 .filter((c) => !c.parentId)
                 .flatMap((c) => [
@@ -693,6 +778,13 @@ export function ProductForm({
                     )),
                 ])}
             </select>
+            <p className="text-[11px] text-gray-400 mt-1">Used for the SKU code and reports.</p>
+            </div>
+            <ExtraCategoryPicker
+              categories={categories}
+              mainCategoryId={mainCategoryId}
+              initialIds={initial?.extraCategoryIds ?? []}
+            />
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Stock Badge</label>

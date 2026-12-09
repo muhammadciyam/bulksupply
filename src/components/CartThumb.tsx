@@ -34,23 +34,25 @@ export function CartThumb({ src, alt, size }: { src?: string; alt: string; size:
   );
 }
 
-// Fills in photos for cart lines added before the cart kept them.
+// Fills in photos and GST rates for cart lines added before the cart kept them.
 export function useCartImageBackfill() {
   const lines = useCartStore((s) => s.lines);
-  const fillImages = useCartStore((s) => s.fillImages);
-  const missing = [...new Set(lines.filter((l) => !l.imageUrl).map((l) => l.productId))].sort().join(",");
+  const fillLineInfo = useCartStore((s) => s.fillLineInfo);
+  const missing = [...new Set(lines.filter((l) => !l.imageUrl || l.gstRate === undefined).map((l) => l.productId))]
+    .sort()
+    .join(",");
 
   useEffect(() => {
     if (!missing) return;
     let cancelled = false;
     fetch(`/api/cart-images?ids=${encodeURIComponent(missing)}`)
-      .then((r) => (r.ok ? r.json() : {}))
-      .then((map: Record<string, string>) => {
-        if (!cancelled && Object.keys(map).length > 0) fillImages(map);
+      .then((r) => (r.ok ? r.json() : null))
+      .then((info) => {
+        if (!cancelled && info?.images && info?.gst) fillLineInfo(info);
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [missing, fillImages]);
+  }, [missing, fillLineInfo]);
 }

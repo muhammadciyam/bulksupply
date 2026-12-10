@@ -29,7 +29,7 @@ export function MobileCategoryFilterClient({
   const subs = parent ? categories.filter((c) => c.parentId === parent.id) : [];
 
   const chipClass = (on: boolean) =>
-    `flex shrink-0 snap-start items-center gap-1.5 rounded-full border py-1 pl-1 pr-3 text-xs font-medium transition-colors ${
+    `flex shrink-0 snap-start items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2.5 text-xs font-medium transition-colors ${
       on ? "border-brand-green bg-brand-green text-white shadow-sm" : "border-gray-200 bg-white text-gray-700 active:bg-gray-50"
     }`;
 
@@ -41,11 +41,11 @@ export function MobileCategoryFilterClient({
       >
         <Link href="/" ref={!activeSlug ? activeRef : undefined} className={chipClass(!activeSlug)}>
           <span
-            className={`flex h-7 w-7 items-center justify-center rounded-full ${
+            className={`flex h-6 w-6 items-center justify-center rounded-full ${
               !activeSlug ? "bg-white/20 text-white" : "bg-gray-100 text-gray-500"
             }`}
           >
-            <LayoutGrid size={14} />
+            <LayoutGrid size={12} />
           </span>
           All
         </Link>
@@ -60,8 +60,8 @@ export function MobileCategoryFilterClient({
               aria-current={activeSlug === c.slug ? "page" : undefined}
               className={chipClass(on)}
             >
-              <span className={`flex h-7 w-7 items-center justify-center rounded-full ${on ? "bg-white/20 text-white" : chip}`}>
-                <Icon size={14} />
+              <span className={`flex h-6 w-6 items-center justify-center rounded-full ${on ? "bg-white/20 text-white" : chip}`}>
+                <Icon size={12} />
               </span>
               <span className="whitespace-nowrap">{c.name}</span>
             </Link>
@@ -76,24 +76,31 @@ export function MobileCategoryFilterClient({
         >
           <Link
             href={`/?category=${parent.slug}`}
-            className={`shrink-0 rounded-full px-3 py-1 text-xs ${
+            className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] ${
               activeSlug === parent.slug ? "bg-brand-green/10 font-semibold text-brand-green" : "bg-gray-100 text-gray-600"
             }`}
           >
             All {parent.name}
           </Link>
-          {subs.map((s) => (
-            <Link
-              key={s.id}
-              href={`/?category=${s.slug}`}
-              aria-current={activeSlug === s.slug ? "page" : undefined}
-              className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-xs ${
-                activeSlug === s.slug ? "bg-brand-green/10 font-semibold text-brand-green" : "bg-gray-100 text-gray-600"
-              }`}
-            >
-              {s.name}
-            </Link>
-          ))}
+          {subs.map((s) => {
+            const { Icon: SubIcon, chip: subChip } = categoryStyle(s.name);
+            const on = activeSlug === s.slug;
+            return (
+              <Link
+                key={s.id}
+                href={`/?category=${s.slug}`}
+                aria-current={on ? "page" : undefined}
+                className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full py-0.5 pl-0.5 pr-2.5 text-[11px] ${
+                  on ? "bg-brand-green/10 font-semibold text-brand-green ring-1 ring-brand-green/30" : "bg-gray-100 text-gray-600"
+                }`}
+              >
+                <span className={`flex h-5 w-5 items-center justify-center rounded-full ${subChip}`}>
+                  <SubIcon size={11} />
+                </span>
+                {s.name}
+              </Link>
+            );
+          })}
         </nav>
       )}
     </div>

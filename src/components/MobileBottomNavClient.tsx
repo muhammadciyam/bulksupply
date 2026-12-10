@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { Home, ClipboardList, ShoppingCart, UserCircle, LayoutGrid } from "lucide-react";
 import { useCartStore } from "@/lib/cart-store";
@@ -88,12 +88,22 @@ export function MobileBottomNavClient({ categories }: { categories: Category[] }
           Account
         </Link>
       </nav>
-      <CategoryDrawer
-        categories={categories}
-        open={categoriesOpen}
-        onClose={() => setCategoriesOpen(false)}
-      />
+      {/* Suspense: reading the URL's ?category= must not block prerendering pages. */}
+      <Suspense fallback={null}>
+        <CategoryDrawerForUrl
+          categories={categories}
+          open={categoriesOpen}
+          onClose={() => setCategoriesOpen(false)}
+        />
+      </Suspense>
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
     </>
   );
+}
+
+// The sheet highlights the category open on the home page, so its subcategories show.
+function CategoryDrawerForUrl(props: { categories: Category[]; open: boolean; onClose: () => void }) {
+  const pathname = usePathname();
+  const category = useSearchParams().get("category");
+  return <CategoryDrawer {...props} activeSlug={pathname === "/" ? (category ?? undefined) : undefined} />;
 }

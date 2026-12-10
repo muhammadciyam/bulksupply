@@ -84,20 +84,27 @@ export function CategoryDrawer({
           <div className="mt-4">
             <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-400">In {parent.name}</p>
             <div className="flex flex-wrap gap-2">
-              {subs.map((s) => (
-                <Link
-                  key={s.id}
-                  href={`/?category=${s.slug}`}
-                  onClick={onClose}
-                  className={`rounded-full border px-3 py-1.5 text-xs ${
-                    activeSlug === s.slug
-                      ? "border-brand-green bg-brand-green text-white"
-                      : "border-gray-200 bg-white text-gray-700"
-                  }`}
-                >
-                  {s.name}
-                </Link>
-              ))}
+              {subs.map((s) => {
+                const { Icon: SubIcon, chip: subChip } = categoryStyle(s.name);
+                const on = activeSlug === s.slug;
+                return (
+                  <Link
+                    key={s.id}
+                    href={`/?category=${s.slug}`}
+                    onClick={onClose}
+                    className={`flex items-center gap-1.5 rounded-full border py-1 pl-1 pr-3 text-xs ${
+                      on ? "border-brand-green bg-brand-green text-white" : "border-gray-200 bg-white text-gray-700"
+                    }`}
+                  >
+                    <span
+                      className={`flex h-6 w-6 items-center justify-center rounded-full ${on ? "bg-white/20 text-white" : subChip}`}
+                    >
+                      <SubIcon size={12} />
+                    </span>
+                    {s.name}
+                  </Link>
+                );
+              })}
             </div>
           </div>
         )}

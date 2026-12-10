@@ -524,6 +524,54 @@ export async function removeProductImage(imageId: string) {
   updateTag("products");
 }
 
+// Swaps the picture of an existing product photo, keeping its name, price,
+// stock and position. The file gets a new name so browsers and the image
+// optimiser can't keep showing the old picture from their caches. The old file
+// is kept: past orders store its URL to show what the customer bought.
+export async function replaceProductImage(imageId: string, formData: FormData) {
+  await requireCatalogManager();
+  const row = await prisma.productImage.findUnique({ where: { id: imageId } });
+  if (!row) throw new Error("That photo no longer exists. Please refresh the page.");
+
+  const fileId = `${row.id}-${Date.now()}`;
+  const file = formData.get("imageFile");
+  const url = String(formData.get("imageUrl") ?? "").trim();
+  let imageUrl: string;
+  if (file instanceof File && file.size > 0) imageUrl = await saveImageFile("products", fileId, file);
+  else if (url) imageUrl = await saveImageFromUrl("products", fileId, url);
+  else throw new Error("Choose a new photo first");
+
+  await prisma.productImage.update({ where: { id: imageId }, data: { imageUrl } });
+  revalidatePath("/admin/products");
+  revalidatePath(`/admin/products/${row.productId}`);
+  revalidatePath("/");
+  updateTag("products");
+  return { id: imageId, imageUrl };
+}
+
+// Moves a product photo one place left (-1) or right (+1). The first photo is
+// the main one shown on the shop.
+export async function moveProductImage(imageId: string, dir: -1 | 1) {
+  await requireCatalogManager();
+  const row = await prisma.productImage.findUnique({ where: { id: imageId }, select: { productId: true } });
+  if (!row) throw new Error("That photo no longer exists. Please refresh the page.");
+  const all = await prisma.productImage.findMany({
+    where: { productId: row.productId },
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+    select: { id: true },
+  });
+  const i = all.findIndex((img) => img.id === imageId);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= all.length) return;
+  [all[i], all[j]] = [all[j], all[i]];
+  // Renumber every photo so older products with equal sort numbers order cleanly too.
+  await prisma.$transaction(all.map((img, idx) => prisma.productImage.update({ where: { id: img.id }, data: { sortOrder: idx } })));
+  revalidatePath("/admin/products");
+  revalidatePath(`/admin/products/${row.productId}`);
+  revalidatePath("/");
+  updateTag("products");
+}
+
 export async function adjustInventory(inventoryItemId: string, change: number, reason: string) {
   await requireCatalogManager();
   const item = await prisma.inventoryItem.findUnique({ where: { id: inventoryItemId } });

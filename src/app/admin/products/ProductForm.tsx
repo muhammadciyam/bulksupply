@@ -1,8 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Plus, Trash2, X, Image as ImageIcon, Info, Tag, Boxes, Video, ChevronLeft, ChevronRight } from "lucide-react";
-import { removeProductImage, addProductImagesToProduct, startProductVideoUpload } from "../actions";
+import { Plus, Trash2, X, Image as ImageIcon, Info, Tag, Boxes, Video, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
+import {
+  removeProductImage,
+  addProductImagesToProduct,
+  replaceProductImage,
+  moveProductImage,
+  startProductVideoUpload,
+} from "../actions";
 import { isNextNavigationSignal } from "@/lib/is-redirect-error";
 import { SubmitButton } from "@/components/SubmitButton";
 import { FileChooserInput } from "@/components/FileChooserInput";
@@ -257,7 +263,21 @@ function ProductImages({
   const draftFilesRef = useRef<HTMLInputElement>(null);
   const [drafts, setDrafts] = useState<DraftImage[]>([]);
 
-  const images = [...initialImages, ...addedImages].filter((img) => !removedIds.has(img.id));
+  // Photo swaps and reorders show at once, before the server's fresh list arrives.
+  const [replacedUrls, setReplacedUrls] = useState<Record<string, string>>({});
+  const [replacingId, setReplacingId] = useState<string | null>(null);
+  const [order, setOrder] = useState<string[] | null>(null);
+
+  const seen = new Set<string>();
+  const images = [...initialImages, ...addedImages]
+    .filter((img) => !removedIds.has(img.id) && !seen.has(img.id) && seen.add(img.id))
+    .map((img) => (replacedUrls[img.id] ? { ...img, imageUrl: replacedUrls[img.id] } : img))
+    .sort((a, b) => {
+      if (!order) return 0;
+      const ia = order.indexOf(a.id);
+      const ib = order.indexOf(b.id);
+      return (ia < 0 ? Infinity : ia) - (ib < 0 ? Infinity : ib);
+    });
 
   // New-product mode: the hidden file input that actually submits the photos
   // is rebuilt from `drafts`, so its order always matches the detail fields.
@@ -332,6 +352,55 @@ function ProductImages({
           return next;
         });
         setError(err instanceof Error ? err.message : "Could not remove that image");
+      }
+    });
+  }
+
+  function handleReplace(id: string, file: File | undefined) {
+    if (!file) return;
+    setError("");
+    const preview = URL.createObjectURL(file);
+    const previous = images.find((img) => img.id === id)?.imageUrl;
+    setReplacedUrls((m) => ({ ...m, [id]: preview }));
+    setReplacingId(id);
+    const fd = new FormData();
+    fd.append("imageFile", file);
+    startTransition(async () => {
+      try {
+        const res = await replaceProductImage(id, fd);
+        setReplacedUrls((m) => ({ ...m, [id]: res.imageUrl }));
+      } catch (err) {
+        if (isNextNavigationSignal(err)) throw err;
+        setReplacedUrls((m) => {
+          const next = { ...m };
+          if (previous) next[id] = previous;
+          else delete next[id];
+          return next;
+        });
+        setError(err instanceof Error ? err.message : "Could not change that photo");
+      } finally {
+        setReplacingId(null);
+        URL.revokeObjectURL(preview);
+      }
+    });
+  }
+
+  function handleMove(id: string, dir: -1 | 1) {
+    setError("");
+    const ids = images.map((img) => img.id);
+    const i = ids.indexOf(id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    const before = order;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    setOrder(ids);
+    startTransition(async () => {
+      try {
+        await moveProductImage(id, dir);
+      } catch (err) {
+        if (isNextNavigationSignal(err)) throw err;
+        setOrder(before);
+        setError(err instanceof Error ? err.message : "Could not move that photo");
       }
     });
   }
@@ -459,12 +528,69 @@ function ProductImages({
               </label>
             </div>
           ))}
-          {images.map((img) => (
+          {images.map((img, idx) => (
             <div key={img.id} className="w-36 shrink-0 space-y-1.5">
               <input type="hidden" name="imgId" value={img.id} />
-              <div className="relative h-36 w-36 rounded-md overflow-hidden border border-gray-200">
+              <div className="group/photo relative h-36 w-36 rounded-md overflow-hidden border border-gray-200">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={img.imageUrl} alt="" className="h-full w-full object-cover" />
+                <img
+                  src={img.imageUrl}
+                  alt=""
+                  className={`h-full w-full object-cover ${replacingId === img.id ? "opacity-50" : ""}`}
+                />
+                {replacingId === img.id && (
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <div className="h-5 w-5 border-2 border-brand-green border-t-transparent rounded-full animate-spin" />
+                  </div>
+                )}
+                {idx === 0 && (
+                  <span className="absolute top-1 left-1 rounded bg-brand-green px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                    Main photo
+                  </span>
+                )}
+                {/* Change this photo's picture, keeping its name, price and stock. */}
+                <label
+                  className={`absolute bottom-1 left-1 flex cursor-pointer items-center gap-1 rounded-full bg-white/95 px-2 py-1 text-[10px] font-semibold text-brand-navy shadow hover:bg-white ${
+                    busy ? "pointer-events-none opacity-50" : ""
+                  }`}
+                  title="Replace this photo with a new picture"
+                >
+                  <RefreshCw size={11} /> Change
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="sr-only"
+                    disabled={busy}
+                    onChange={(e) => {
+                      handleReplace(img.id, e.target.files?.[0]);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+                {images.length > 1 && (
+                  <div className="absolute bottom-1 right-1 flex gap-1">
+                    <button
+                      type="button"
+                      onClick={() => handleMove(img.id, -1)}
+                      disabled={busy || idx === 0}
+                      aria-label="Move photo left"
+                      title={idx === 1 ? "Make this the main photo" : "Move left"}
+                      className="h-6 w-6 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black/80 disabled:opacity-30"
+                    >
+                      <ChevronLeft size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleMove(img.id, 1)}
+                      disabled={busy || idx === images.length - 1}
+                      aria-label="Move photo right"
+                      title="Move right"
+                      className="h-6 w-6 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black/80 disabled:opacity-30"
+                    >
+                      <ChevronRight size={13} />
+                    </button>
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={() => handleRemove(img.id)}
@@ -520,7 +646,7 @@ function ProductImages({
       {error && <p className="text-xs text-brand-red">{error}</p>}
       <p className="text-[11px] text-gray-400">
         {productId
-          ? `Each photo can have its own name, price (blank = ${priceByPhoto ? "lowest photo price" : "unit price"}) and stock (blank = not tracked). Stock goes down when a customer orders that photo and comes back if the order is cancelled. Click Save to apply.`
+          ? `Use Change to swap a photo's picture (its name, price and stock stay), and the arrows to reorder; the first photo is the main one. Both apply straight away. Each photo can have its own name, price (blank = ${priceByPhoto ? "lowest photo price" : "unit price"}) and stock (blank = not tracked). Click Save to apply those.`
           : `Each photo can have its own name (e.g. a flavour or colour), price (blank = ${priceByPhoto ? "lowest photo price" : "unit price"}) and stock (blank = not tracked). The first photo is the main one; use the arrows to reorder. Photos upload when you save.`}
       </p>
 

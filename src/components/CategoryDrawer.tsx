@@ -26,7 +26,7 @@ export function CategoryDrawer({
   const subs = parent ? categories.filter((c) => c.parentId === parent.id) : [];
 
   const tileClass = (on: boolean) =>
-    `flex flex-col items-center gap-1.5 rounded-xl border p-2.5 text-center transition-colors ${
+    `flex flex-col items-center gap-1 rounded-xl border p-2 text-center transition-colors ${
       on ? "border-brand-green bg-brand-green/5" : "border-gray-100 bg-white active:bg-gray-50"
     }`;
 
@@ -50,16 +50,16 @@ export function CategoryDrawer({
           </button>
         </div>
 
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+        <div className="grid grid-cols-3 gap-1.5 min-[400px]:grid-cols-4 sm:grid-cols-5">
           <Link href="/" onClick={onClose} className={tileClass(!activeSlug)}>
             <span
-              className={`flex h-11 w-11 items-center justify-center rounded-full ${
+              className={`flex h-9 w-9 items-center justify-center rounded-full ${
                 !activeSlug ? "bg-brand-green text-white" : "bg-gray-100 text-gray-500"
               }`}
             >
-              <LayoutGrid size={20} />
+              <LayoutGrid size={17} />
             </span>
-            <span className={`text-xs leading-tight ${!activeSlug ? "font-semibold text-brand-green" : "text-gray-700"}`}>
+            <span className={`text-[11px] leading-tight ${!activeSlug ? "font-semibold text-brand-green" : "text-gray-700"}`}>
               All Products
             </span>
           </Link>
@@ -69,10 +69,10 @@ export function CategoryDrawer({
             return (
               // Tapping the open category again goes back to All Products.
               <Link key={c.id} href={on ? "/" : `/?category=${c.slug}`} onClick={onClose} className={tileClass(on)}>
-                <span className={`flex h-11 w-11 items-center justify-center rounded-full ${chip}`}>
-                  <Icon size={20} />
+                <span className={`flex h-9 w-9 items-center justify-center rounded-full ${chip}`}>
+                  <Icon size={17} />
                 </span>
-                <span className={`text-xs leading-tight ${on ? "font-semibold text-brand-green" : "text-gray-700"}`}>
+                <span className={`text-[11px] leading-tight ${on ? "font-semibold text-brand-green" : "text-gray-700"}`}>
                   {c.name}
                 </span>
               </Link>

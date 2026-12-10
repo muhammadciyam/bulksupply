@@ -13,7 +13,7 @@ export async function CategorySidebar({ activeSlug }: { activeSlug?: string }) {
     }`;
 
   return (
-    <aside className="hidden md:block md:w-44 lg:w-52 xl:w-56 shrink-0 md:sticky md:top-24 md:self-start">
+    <aside className="hidden md:block md:w-48 lg:w-52 xl:w-56 shrink-0 md:sticky md:top-24 md:self-start">
       <nav
         aria-label="Categories"
         className="rounded-xl border border-gray-200 bg-white p-1.5 lg:p-2 shadow-sm md:max-h-[calc(100vh-7rem)] md:overflow-y-auto [scrollbar-width:thin]"

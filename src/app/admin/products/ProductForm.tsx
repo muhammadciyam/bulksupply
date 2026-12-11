@@ -10,6 +10,7 @@ import {
   startProductVideoUpload,
 } from "../actions";
 import { isNextNavigationSignal } from "@/lib/is-redirect-error";
+import { shrinkImage, shrinkImages } from "@/lib/shrink-image";
 import { SubmitButton } from "@/components/SubmitButton";
 import { FileChooserInput } from "@/components/FileChooserInput";
 
@@ -295,9 +296,11 @@ function ProductImages({
   }, [drafts]);
   useEffect(() => () => draftsRef.current.forEach((d) => URL.revokeObjectURL(d.previewUrl)), []);
 
-  function handlePickDrafts(e: React.ChangeEvent<HTMLInputElement>) {
-    const picked = Array.from(e.target.files ?? []);
-    if (picked.length === 0) return;
+  async function handlePickDrafts(e: React.ChangeEvent<HTMLInputElement>) {
+    const raw = Array.from(e.target.files ?? []);
+    if (raw.length === 0) return;
+    // Shrunk now, so the whole form (all photos together) stays under the upload limit.
+    const picked = await shrinkImages(raw);
     const stamp = Date.now();
     setDrafts((prev) => [
       ...prev,
@@ -363,11 +366,12 @@ function ProductImages({
     const previous = images.find((img) => img.id === id)?.imageUrl;
     setReplacedUrls((m) => ({ ...m, [id]: preview }));
     setReplacingId(id);
-    const fd = new FormData();
-    fd.append("imageFile", file);
     startTransition(async () => {
       try {
+        const fd = new FormData();
+        fd.append("imageFile", await shrinkImage(file));
         const res = await replaceProductImage(id, fd);
+        if ("error" in res) throw new Error(res.error);
         setReplacedUrls((m) => ({ ...m, [id]: res.imageUrl }));
       } catch (err) {
         if (isNextNavigationSignal(err)) throw err;
@@ -416,9 +420,6 @@ function ProductImages({
       return;
     }
 
-    const formData = new FormData();
-    for (const file of files) formData.append("imageFile", file);
-    if (url) formData.append("imageUrl", url);
 
     // Optimistic: show a preview tile immediately (local blob preview for
     // files, the pasted URL itself for the URL case), swapped for the real
@@ -434,8 +435,12 @@ function ProductImages({
 
     startTransition(async () => {
       try {
-        const added = await addProductImagesToProduct(productId, formData);
-        setAddedImages((prev) => [...prev, ...added]);
+        const formData = new FormData();
+        for (const file of await shrinkImages(files)) formData.append("imageFile", file);
+        if (url) formData.append("imageUrl", url);
+        const res = await addProductImagesToProduct(productId, formData);
+        if ("error" in res) throw new Error(res.error);
+        setAddedImages((prev) => [...prev, ...res.added]);
       } catch (err) {
         if (isNextNavigationSignal(err)) throw err;
         setError(err instanceof Error ? err.message : "Could not add that image");

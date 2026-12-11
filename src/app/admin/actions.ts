@@ -171,14 +171,24 @@ async function addProductImages(productId: string, formData: FormData) {
 // Instant version used by the "Add" button in the product edit form — adds
 // images to an existing product right away, independent of the surrounding
 // form's Save button.
-export async function addProductImagesToProduct(productId: string, formData: FormData) {
+// Returns { error } rather than throwing: production builds hide thrown
+// Server Action messages, and the admin needs to see why an upload failed.
+export async function addProductImagesToProduct(
+  productId: string,
+  formData: FormData
+): Promise<{ added: { id: string; imageUrl: string }[] } | { error: string }> {
   await requireCatalogManager();
-  const added = await addProductImages(productId, formData);
+  let added;
+  try {
+    added = await addProductImages(productId, formData);
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Could not add that image" };
+  }
   revalidatePath("/admin/products");
   revalidatePath(`/admin/products/${productId}`);
   revalidatePath("/");
   updateTag("products");
-  return added;
+  return { added };
 }
 
 const SKU_PATTERN = /^([A-Z]{2,4})-(\d+)$/;
@@ -528,18 +538,25 @@ export async function removeProductImage(imageId: string) {
 // stock and position. The file gets a new name so browsers and the image
 // optimiser can't keep showing the old picture from their caches. The old file
 // is kept: past orders store its URL to show what the customer bought.
-export async function replaceProductImage(imageId: string, formData: FormData) {
+export async function replaceProductImage(
+  imageId: string,
+  formData: FormData
+): Promise<{ id: string; imageUrl: string } | { error: string }> {
   await requireCatalogManager();
   const row = await prisma.productImage.findUnique({ where: { id: imageId } });
-  if (!row) throw new Error("That photo no longer exists. Please refresh the page.");
+  if (!row) return { error: "That photo no longer exists. Please refresh the page." };
 
   const fileId = `${row.id}-${Date.now()}`;
   const file = formData.get("imageFile");
   const url = String(formData.get("imageUrl") ?? "").trim();
   let imageUrl: string;
-  if (file instanceof File && file.size > 0) imageUrl = await saveImageFile("products", fileId, file);
-  else if (url) imageUrl = await saveImageFromUrl("products", fileId, url);
-  else throw new Error("Choose a new photo first");
+  try {
+    if (file instanceof File && file.size > 0) imageUrl = await saveImageFile("products", fileId, file);
+    else if (url) imageUrl = await saveImageFromUrl("products", fileId, url);
+    else return { error: "Choose a new photo first" };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Could not change that photo" };
+  }
 
   await prisma.productImage.update({ where: { id: imageId }, data: { imageUrl } });
   revalidatePath("/admin/products");

@@ -2,6 +2,14 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   devIndicators: false,
+  experimental: {
+    serverActions: {
+      // Photo uploads go through Server Actions. Photos are shrunk in the
+      // browser first (src/lib/shrink-image.ts); this is headroom, kept under
+      // Vercel's 4.5MB request limit.
+      bodySizeLimit: "4mb",
+    },
+  },
   async headers() {
     return [
       {

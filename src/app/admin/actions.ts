@@ -13,6 +13,7 @@ import { startVideoUpload, isOwnVideoUrl, removeVideo } from "@/lib/video-upload
 import { isThemeColor } from "@/lib/theme";
 import { restoreVariantStock } from "@/lib/variant-stock";
 import { isSuperAdmin } from "@/lib/super-admin";
+import { normalizePhone } from "@/lib/checkout-contact";
 import { isTaxMode, orderTotal } from "@/lib/tax";
 import { getTaxSettings } from "@/lib/cached-data";
 import { StockStatus, OrderStatus, Role, AccountStatus, Prisma } from "@prisma/client";
@@ -971,35 +972,52 @@ export async function deleteCategory(categoryId: string) {
   updateTag("categories");
 }
 
+// Returns { error } rather than throwing: production builds hide thrown
+// Server Action messages, so the admin would only see a generic error.
 export async function createStaffUser(formData: FormData) {
   const session = await requireAdmin();
 
   const firstName = String(formData.get("firstName") ?? "").trim();
   const lastName = String(formData.get("lastName") ?? "").trim();
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
-  const phone = String(formData.get("phone") ?? "").trim();
+  // Same format checkout saves phones in, so the duplicate check below matches.
+  const phone = normalizePhone(String(formData.get("phone") ?? ""));
   const password = String(formData.get("password") ?? "");
   const role = String(formData.get("role") ?? "CASHIER") as Role;
 
-  if (!firstName || !lastName || !email || !phone || password.length < 6) {
-    throw new Error("All fields are required and password must be at least 6 characters");
-  }
-  if (role !== "CASHIER" && role !== "DELIVERY" && role !== "ADMIN") {
-    throw new Error("Invalid role");
-  }
+  if (!firstName || !lastName || !email || !phone) return { error: "Please fill in every field" };
+  if (password.length < 6) return { error: "Password must be at least 6 characters" };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Please enter a valid email address" };
+  if (role !== "CASHIER" && role !== "DELIVERY" && role !== "ADMIN") return { error: "Invalid role" };
   if (role === "ADMIN" && !isSuperAdmin(session.user as { email: string; role: string })) {
-    throw new Error("Only the super admin can add Admin accounts");
+    return { error: "Only the super admin can add Admin accounts" };
   }
 
-  const existing = await prisma.user.findFirst({ where: { OR: [{ email }, { phone }] } });
-  if (existing) {
-    throw new Error("An account with this email or phone already exists");
+  const matches = await prisma.user.findMany({
+    where: { OR: [{ email: { equals: email, mode: "insensitive" } }, { phone }] },
+  });
+  // Someone who only ever checked out as a guest has no usable login, so their
+  // guest account becomes the staff account (past orders stay linked to it).
+  const guest = matches.length === 1 && matches[0].isGuest ? matches[0] : null;
+  if (matches.length > 0 && !guest) {
+    const who = matches.find((u) => u.email.toLowerCase() === email) ? "email" : "phone number";
+    const kind = matches.some((u) => u.role === "CUSTOMER") ? "a customer account" : "another staff account";
+    return { error: `This ${who} is already used by ${kind}. Please use a different one.` };
   }
 
   const passwordHash = await bcrypt.hash(password, 10);
-  const user = await prisma.user.create({
-    data: { firstName, lastName, email, phone, passwordHash, role },
-  });
+  const data = { firstName, lastName, email, phone, passwordHash, role, isGuest: false, isActive: true };
+  let user;
+  try {
+    user = guest
+      ? await prisma.user.update({ where: { id: guest.id }, data })
+      : await prisma.user.create({ data });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      return { error: "This email or phone number is already in use. Please use a different one." };
+    }
+    throw err;
+  }
 
   revalidatePath("/admin/staff");
   return {

@@ -56,6 +56,7 @@ export function StaffManager({
     startTransition(async () => {
       try {
         const created = await createStaffUser(formData);
+        if ("error" in created) throw new Error(created.error);
         setMembers((prev) => prev.map((m) => (m.id === tempId ? created : m)));
       } catch (e) {
         if (isNextNavigationSignal(e)) throw e;

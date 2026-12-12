@@ -24,8 +24,8 @@ export type RelatedReason = "Same brand" | "Similar" | "Same category";
 
 /**
  * Ranks other products by how related they are to `product`:
- * same brand (first word of the name), shared name words, same main category,
- * any shared category, then a sibling category under the same parent.
+ * same brand (first word of the name), shared name words weighted by rarity,
+ * same main category, any shared category, then a sibling category under the same parent.
  * Out-of-stock items sink to the bottom; rating breaks ties.
  */
 export function rankRelated(
@@ -36,6 +36,13 @@ export function rankRelated(
 ): { product: StorefrontProduct; reason: RelatedReason }[] {
   const parentOf = new Map(categories.map((c) => [c.id, c.parentId]));
   const cats = (p: StorefrontProduct) => p.categoryIds ?? [p.categoryId];
+
+  // Words found in many product names ("fresh", "pack") say less than rare ones
+  // ("basmati", "uht"), so each shared word is weighted by how rare it is.
+  const docFreq = new Map<string, number>();
+  for (const p of all) for (const w of new Set(words(p.name).map(stem))) docFreq.set(w, (docFreq.get(w) ?? 0) + 1);
+  const weight = (w: string) => Math.log((all.length + 1) / (docFreq.get(w) ?? 1));
+  const maxWeight = Math.log(all.length + 1) || 1;
 
   const myWords = words(product.name);
   const myStems = new Set(myWords.map(stem));
@@ -50,27 +57,28 @@ export function rankRelated(
     const theirWords = words(p.name);
     const theirStems = new Set(theirWords.map(stem));
     const sameBrand = !!myBrand && !!theirWords[0] && stem(theirWords[0]) === myBrand;
-    let shared = 0;
-    for (const w of theirStems) if (myStems.has(w)) shared++;
     // brand is counted on its own below
-    if (sameBrand) shared--;
+    let nameMatch = 0;
+    for (const w of theirStems) if (myStems.has(w) && !(sameBrand && w === myBrand)) nameMatch += weight(w) / maxWeight;
 
     const sameMain = p.categoryId === product.categoryId;
     const sharesCat = cats(p).some((id) => myCats.has(id));
     const sameFamily = cats(p).some((id) => myParents.has(parentOf.get(id) ?? id));
 
-    if (!sameBrand && shared <= 0 && !sharesCat && !sameFamily) continue;
+    if (!sameBrand && nameMatch < 0.25 && !sharesCat && !sameFamily) continue;
 
     let score = 0;
-    if (sameBrand) score += 40;
-    score += Math.min(shared, 4) * 15;
+    // A brand match counts fully only near this product's category, so a "Golden"
+    // rice page shows other rice first, not Golden milk from another aisle.
+    if (sameBrand) score += sharesCat || sameFamily ? 30 : 12;
+    score += Math.min(nameMatch, 3) * 25;
     if (sameMain) score += 35;
     else if (sharesCat) score += 25;
     else if (sameFamily) score += 10;
     if (p.stockStatus === "OUT_OF_STOCK") score -= 60;
     score += (p.rating?.avg ?? 0) / 2;
 
-    const reason: RelatedReason = sameBrand ? "Same brand" : shared > 0 ? "Similar" : "Same category";
+    const reason: RelatedReason = sameBrand ? "Same brand" : nameMatch >= 0.4 ? "Similar" : "Same category";
     scored.push({ product: p, reason, score });
   }
 

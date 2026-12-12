@@ -21,6 +21,7 @@ import {
   Wallet,
   ChartColumn,
   ClipboardList,
+  Flame,
 } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { ROLE_LABELS, canVerifyPayment, type StaffRole } from "@/lib/roles";
@@ -29,6 +30,7 @@ import { NotificationBell } from "./NotificationBell";
 const NAV: { href: string; label: string; icon: typeof LayoutDashboard; roles: StaffRole[] }[] = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, roles: ["ADMIN", "CASHIER", "DELIVERY"] },
   { href: "/admin/products", label: "Products", icon: Package, roles: ["ADMIN", "CASHIER"] },
+  { href: "/admin/deals", label: "Deals", icon: Flame, roles: ["ADMIN", "CASHIER"] },
   { href: "/admin/inventory", label: "Inventory", icon: Boxes, roles: ["ADMIN", "CASHIER"] },
   { href: "/admin/purchases", label: "Purchase Invoices", icon: FileText, roles: ["ADMIN", "CASHIER"] },
   { href: "/admin/orders", label: "Orders & Delivery", icon: Truck, roles: ["ADMIN", "CASHIER", "DELIVERY"] },

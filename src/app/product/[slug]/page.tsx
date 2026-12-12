@@ -10,6 +10,7 @@ import { getCategories, getStorefrontProducts } from "@/lib/cached-data";
 import { getRatingSummaries } from "@/lib/reviews";
 import { toStorefrontProduct, withDeals, withRatings, type StorefrontProduct } from "@/lib/storefront";
 import { getStorefrontDeals } from "@/lib/deals-server";
+import { rankRelated, type RelatedReason } from "@/lib/related";
 import { ProductDetail } from "./ProductDetail";
 import { Reviews, type ReviewView } from "./Reviews";
 
@@ -81,23 +82,15 @@ export default async function ProductPage({ params }: Params) {
   const category = categories.find((c) => c.id === row.categoryId);
   const parent = category?.parentId ? categories.find((c) => c.id === category.parentId) : null;
 
-  // Related: products sharing a category (or the same parent category), best rated first.
-  const familyIds = new Set(
-    categories
-      .filter((c) => c.id === row.categoryId || (parent ? c.parentId === parent.id || c.id === parent.id : c.parentId === row.categoryId))
-      .map((c) => c.id)
-  );
+  // Similar: scored by brand, shared name words and category closeness.
   const inStock = (p: StorefrontProduct) => p.stockStatus !== "OUT_OF_STOCK";
   const byRating = (a: StorefrontProduct, b: StorefrontProduct) => (b.rating?.avg ?? 0) - (a.rating?.avg ?? 0);
-  const related = all
-    .filter((p) => p.id !== row.id && inStock(p) && (p.categoryIds ?? [p.categoryId]).some((id) => familyIds.has(id)))
+  const similar = rankRelated(product, all, categories, 10);
+  const similarIds = new Set(similar.map((r) => r.product.id));
+  const more = all
+    .filter((p) => p.id !== row.id && inStock(p) && !similarIds.has(p.id))
     .sort(byRating)
     .slice(0, 12);
-  const relatedIds = new Set(related.map((p) => p.id));
-  const more = all
-    .filter((p) => p.id !== row.id && inStock(p) && !relatedIds.has(p.id))
-    .sort(byRating)
-    .slice(0, 18);
 
   const rating = ratings[row.id] ?? null;
 
@@ -147,12 +140,55 @@ export default async function ProductPage({ params }: Params) {
           />
         </div>
 
-        {related.length > 0 && (
-          <ProductRow title={`More from ${category?.name ?? "this category"}`} href={category ? `/?category=${category.slug}` : "/"} products={related} />
+        {similar.length > 0 && (
+          <SimilarStrip
+            title="Similar products"
+            href={category ? `/?category=${category.slug}` : "/"}
+            seeAllLabel={category ? `All ${category.name}` : "See all"}
+            items={similar}
+          />
         )}
         {more.length > 0 && <ProductRow title="You may also like" href="/" products={more} />}
       </main>
     </div>
+  );
+}
+
+function SimilarStrip({
+  title,
+  href,
+  seeAllLabel,
+  items,
+}: {
+  title: string;
+  href: string;
+  seeAllLabel: string;
+  items: { product: StorefrontProduct; reason: RelatedReason }[];
+}) {
+  return (
+    <section className="mt-10">
+      <div className="mb-3 flex items-end justify-between gap-2">
+        <h2 className="text-lg font-bold text-brand-navy">{title}</h2>
+        <Link href={href} className="text-sm font-medium text-brand-green hover:underline">
+          {seeAllLabel}
+        </Link>
+      </div>
+      {/* One short row that scrolls sideways, so it never pushes the page down. */}
+      <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 sm:gap-4 [scrollbar-width:thin]">
+        {items.map(({ product, reason }) => (
+          <div key={product.id} className="flex w-[44%] shrink-0 snap-start flex-col gap-1.5 sm:w-[30%] lg:w-[19%] xl:w-[15.5%]">
+            <span
+              className={`self-start rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                reason === "Same brand" ? "bg-brand-navy text-white" : reason === "Similar" ? "bg-brand-green text-white" : "bg-gray-100 text-gray-600"
+              }`}
+            >
+              {reason}
+            </span>
+            <ProductCard product={product} />
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 

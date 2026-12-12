@@ -2,19 +2,21 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { isStaffRole, canManageCatalog } from "@/lib/roles";
-import { DealManager, type AdminDeal, type DealProductOption } from "./DealManager";
+import { DealManager, type AdminDeal, type DealCategoryOption, type DealProductOption } from "./DealManager";
 
 export default async function AdminDealsPage() {
   const session = await auth();
   if (!session?.user || !isStaffRole(session.user.role)) redirect("/admin/login");
   if (!canManageCatalog(session.user.role)) redirect("/admin/orders");
 
-  const [products, deals] = await Promise.all([
+  const [products, deals, categories] = await Promise.all([
     prisma.product.findMany({
       select: {
         id: true,
         name: true,
         sku: true,
+        categoryId: true,
+        extraCategories: { select: { categoryId: true } },
         units: { orderBy: { isDefault: "desc" }, take: 1, select: { label: true, price: true } },
         images: { orderBy: { sortOrder: "asc" }, take: 1, select: { imageUrl: true } },
       },
@@ -36,6 +38,7 @@ export default async function AdminDealsPage() {
         },
       },
     }),
+    prisma.category.findMany({ select: { id: true, name: true, parentId: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
   ]);
 
   const options: DealProductOption[] = products.map((p) => ({
@@ -45,7 +48,16 @@ export default async function AdminDealsPage() {
     imageUrl: p.images[0]?.imageUrl ?? null,
     price: p.units[0]?.price ?? null,
     unitLabel: p.units[0]?.label ?? null,
+    categoryIds: [p.categoryId, ...p.extraCategories.map((c) => c.categoryId)],
   }));
+
+  // Departments, each followed by its subcategories; a department also covers its subcategories.
+  const categoryOptions: DealCategoryOption[] = [];
+  for (const top of categories.filter((c) => !c.parentId)) {
+    const subs = categories.filter((c) => c.parentId === top.id);
+    categoryOptions.push({ id: top.id, label: top.name, ids: [top.id, ...subs.map((c) => c.id)] });
+    for (const sub of subs) categoryOptions.push({ id: sub.id, label: `${top.name} › ${sub.name}`, ids: [sub.id] });
+  }
   const rows: AdminDeal[] = deals.map((d) => ({
     id: d.id,
     kind: d.kind,
@@ -70,7 +82,7 @@ export default async function AdminDealsPage() {
           on the shop and at checkout.
         </p>
       </div>
-      <DealManager products={options} deals={rows} />
+      <DealManager products={options} categories={categoryOptions} deals={rows} />
     </div>
   );
 }

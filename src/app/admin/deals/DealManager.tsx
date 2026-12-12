@@ -3,11 +3,11 @@
 import { useActionState, useMemo, useState, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Clock, ExternalLink, Package, Search, Trash2, Zap } from "lucide-react";
+import { Check, Clock, ExternalLink, Package, Pencil, Search, Trash2, X, Zap } from "lucide-react";
 import { formatMVR } from "@/lib/format";
 import { dealPrice, type DealKind } from "@/lib/deals";
 import { useNow } from "@/lib/use-now";
-import { createDeal, deleteDeal, endDealNow, type DealFormState } from "./actions";
+import { createDeal, deleteDeal, endDealNow, updateDeal, type DealFormState } from "./actions";
 
 export type DealProductOption = {
   id: string;
@@ -16,7 +16,10 @@ export type DealProductOption = {
   imageUrl: string | null;
   price: number | null;
   unitLabel: string | null;
+  categoryIds: string[];
 };
+
+export type DealCategoryOption = { id: string; label: string; ids: string[] };
 
 export type AdminDeal = {
   id: string;
@@ -59,7 +62,54 @@ const timeFmt = new Intl.DateTimeFormat("en-GB", {
 });
 const fmt = (iso: string) => timeFmt.format(new Date(iso));
 
-export function DealManager({ products, deals }: { products: DealProductOption[]; deals: AdminDeal[] }) {
+// <input type="datetime-local"> works in the browser's local time without a zone.
+function toLocalInput(ms: number): string {
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function PercentPicker({ id, value, onChange }: { id: string; value: number; onChange: (v: number) => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <input
+        id={id}
+        name="percent"
+        type="number"
+        min={1}
+        max={90}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="w-20 rounded-md border border-gray-300 px-2 py-1.5 text-sm"
+      />
+      <span className="text-sm text-gray-500">% off</span>
+      <div className="ml-auto flex gap-1">
+        {[5, 10, 15, 20, 30, 50].map((v) => (
+          <button
+            key={v}
+            type="button"
+            onClick={() => onChange(v)}
+            className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+              value === v ? "bg-red-600 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+            }`}
+          >
+            {v}%
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function DealManager({
+  products,
+  categories,
+  deals,
+}: {
+  products: DealProductOption[];
+  categories: DealCategoryOption[];
+  deals: AdminDeal[];
+}) {
   const now = useNow();
   const live = deals.filter((d) => Date.parse(d.startsAt) <= now && Date.parse(d.endsAt) > now);
   const scheduled = deals.filter((d) => Date.parse(d.startsAt) > now).reverse();
@@ -67,7 +117,7 @@ export function DealManager({ products, deals }: { products: DealProductOption[]
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,26rem)_1fr]">
-      <DealForm products={products} />
+      <DealForm products={products} categories={categories} />
       <div className="space-y-4">
         <DealList title="Live now" empty="No deals are running." deals={live} state="live" now={now} />
         {scheduled.length > 0 && <DealList title="Scheduled" deals={scheduled} state="scheduled" now={now} />}
@@ -77,29 +127,42 @@ export function DealManager({ products, deals }: { products: DealProductOption[]
   );
 }
 
-function DealForm({ products }: { products: DealProductOption[] }) {
+function DealForm({ products, categories }: { products: DealProductOption[]; categories: DealCategoryOption[] }) {
   const [state, formAction, pending] = useActionState<DealFormState, FormData>(createDeal, null);
   const [query, setQuery] = useState("");
-  const [productId, setProductId] = useState("");
+  const [selected, setSelected] = useState<string[]>([]);
   const [kind, setKind] = useState<DealKind>("FLASH");
   const [percent, setPercent] = useState(20);
   const [startMode, setStartMode] = useState<"now" | "later">("now");
   const [startLocal, setStartLocal] = useState("");
-  const [hours, setHours] = useState(6);
+  const [hours, setHours] = useState(6); // 0 = custom end time
+  const [endLocal, setEndLocal] = useState("");
   const [maxQty, setMaxQty] = useState("");
 
-  const product = products.find((p) => p.id === productId) ?? null;
+  const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+  const picked = selected.map((id) => byId.get(id)).filter((p): p is DealProductOption => !!p);
+  const single = picked.length === 1 ? picked[0] : null;
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return products.slice(0, 8);
-    return products.filter((p) => p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q)).slice(0, 8);
+    const list = q ? products.filter((p) => p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q)) : products;
+    return list.slice(0, 30);
   }, [products, query]);
+
+  const toggle = (id: string) => setSelected((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+  function addCategory(catId: string) {
+    const cat = categories.find((c) => c.id === catId);
+    if (!cat) return;
+    const ids = products.filter((p) => p.categoryIds.some((id) => cat.ids.includes(id))).map((p) => p.id);
+    setSelected((cur) => [...new Set([...cur, ...ids])]);
+  }
 
   // Exact instants, worked out in the browser's own time zone.
   function times(): { startsAt: string; endsAt: string } | null {
     const start = startMode === "now" ? new Date() : startLocal ? new Date(startLocal) : null;
     if (!start || isNaN(start.getTime())) return null;
-    return { startsAt: start.toISOString(), endsAt: new Date(start.getTime() + hours * 3600 * 1000).toISOString() };
+    const end = hours === 0 ? (endLocal ? new Date(endLocal) : null) : new Date(start.getTime() + hours * 3600 * 1000);
+    if (!end || isNaN(end.getTime())) return null;
+    return { startsAt: start.toISOString(), endsAt: end.toISOString() };
   }
 
   return (
@@ -116,50 +179,86 @@ function DealForm({ products }: { products: DealProductOption[] }) {
     >
       <h2 className="font-semibold text-brand-navy">New deal</h2>
 
-      {/* Product */}
+      {/* Products */}
       <div>
-        <label className="mb-1 block text-xs font-semibold text-gray-600">Product</label>
-        <input type="hidden" name="productId" value={productId} />
-        {product ? (
-          <div className="flex items-center gap-2 rounded-lg border border-brand-green/40 bg-brand-green/5 p-2">
-            <Thumb url={product.imageUrl} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{product.name}</p>
-              <p className="text-xs text-gray-500">{product.sku}</p>
-            </div>
-            <button type="button" onClick={() => setProductId("")} className="text-xs font-semibold text-brand-green hover:underline">
-              Change
+        <div className="mb-1 flex items-center justify-between">
+          <label className="text-xs font-semibold text-gray-600">
+            Products {picked.length > 0 && <span className="text-brand-green">({picked.length} selected)</span>}
+          </label>
+          {picked.length > 0 && (
+            <button type="button" onClick={() => setSelected([])} className="text-xs font-semibold text-gray-500 hover:text-red-600">
+              Clear
             </button>
+          )}
+        </div>
+        {selected.map((id) => (
+          <input key={id} type="hidden" name="productId" value={id} />
+        ))}
+
+        {picked.length > 0 && (
+          <div className="mb-2 flex max-h-28 flex-wrap gap-1 overflow-y-auto">
+            {picked.map((p) => (
+              <span key={p.id} className="inline-flex max-w-full items-center gap-1 rounded-full bg-brand-green/10 py-0.5 pl-2 pr-1 text-xs text-brand-navy">
+                <span className="truncate">{p.name}</span>
+                <button type="button" onClick={() => toggle(p.id)} aria-label={`Remove ${p.name}`} className="rounded-full p-0.5 hover:bg-brand-green/20">
+                  <X size={11} />
+                </button>
+              </span>
+            ))}
           </div>
-        ) : (
-          <div className="rounded-lg border border-gray-200">
-            <div className="flex items-center gap-2 border-b border-gray-100 px-2">
-              <Search size={14} className="text-gray-400" />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search by name or SKU"
-                className="w-full py-2 text-sm outline-none"
-              />
-            </div>
-            <ul className="max-h-60 overflow-y-auto">
-              {matches.map((p) => (
+        )}
+
+        <select
+          value=""
+          onChange={(e) => addCategory(e.target.value)}
+          className="mb-2 w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm text-gray-600"
+        >
+          <option value="">+ Add a whole category…</option>
+          {categories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+
+        <div className="rounded-lg border border-gray-200">
+          <div className="flex items-center gap-2 border-b border-gray-100 px-2">
+            <Search size={14} className="text-gray-400" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search by name or SKU"
+              className="w-full py-2 text-sm outline-none"
+            />
+          </div>
+          <ul className="max-h-56 overflow-y-auto">
+            {matches.map((p) => {
+              const on = selected.includes(p.id);
+              return (
                 <li key={p.id}>
                   <button
                     type="button"
-                    onClick={() => setProductId(p.id)}
-                    className="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-gray-50"
+                    onClick={() => toggle(p.id)}
+                    aria-pressed={on}
+                    className={`flex w-full items-center gap-2 px-2 py-1.5 text-left ${on ? "bg-brand-green/5" : "hover:bg-gray-50"}`}
                   >
+                    <span
+                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                        on ? "border-brand-green bg-brand-green text-white" : "border-gray-300"
+                      }`}
+                    >
+                      {on && <Check size={11} strokeWidth={3} />}
+                    </span>
                     <Thumb url={p.imageUrl} />
                     <span className="min-w-0 flex-1 truncate text-sm">{p.name}</span>
                     <span className="text-xs text-gray-400">{p.sku}</span>
                   </button>
                 </li>
-              ))}
-              {matches.length === 0 && <li className="px-2 py-3 text-center text-xs text-gray-400">No products match.</li>}
-            </ul>
-          </div>
-        )}
+              );
+            })}
+            {matches.length === 0 && <li className="px-2 py-3 text-center text-xs text-gray-400">No products match.</li>}
+          </ul>
+        </div>
       </div>
 
       {/* Type */}
@@ -173,7 +272,7 @@ function DealForm({ products }: { products: DealProductOption[] }) {
               type="button"
               onClick={() => {
                 setKind(k);
-                setHours(DURATIONS[k][1].hours);
+                if (hours !== 0) setHours(DURATIONS[k][1].hours);
               }}
               aria-pressed={kind === k}
               className={`rounded-lg border p-2 text-left text-sm transition ${
@@ -195,38 +294,15 @@ function DealForm({ products }: { products: DealProductOption[] }) {
         <label htmlFor="deal-percent" className="mb-1 block text-xs font-semibold text-gray-600">
           Discount
         </label>
-        <div className="flex items-center gap-2">
-          <input
-            id="deal-percent"
-            name="percent"
-            type="number"
-            min={1}
-            max={90}
-            value={percent}
-            onChange={(e) => setPercent(Number(e.target.value))}
-            className="w-20 rounded-md border border-gray-300 px-2 py-1.5 text-sm"
-          />
-          <span className="text-sm text-gray-500">% off</span>
-          <div className="ml-auto flex gap-1">
-            {[10, 20, 30, 50].map((v) => (
-              <button
-                key={v}
-                type="button"
-                onClick={() => setPercent(v)}
-                className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                  percent === v ? "bg-red-600 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-                }`}
-              >
-                {v}%
-              </button>
-            ))}
-          </div>
-        </div>
-        {product?.price != null && percent >= 1 && percent <= 90 && (
+        <PercentPicker id="deal-percent" value={percent} onChange={setPercent} />
+        {single?.price != null && percent >= 1 && percent <= 90 && (
           <p className="mt-1.5 text-xs text-gray-600">
-            {product.unitLabel}: <s className="text-gray-400">MVR {formatMVR(product.price)}</s>{" "}
-            <span className="font-bold text-red-600">MVR {formatMVR(dealPrice(product.price, percent))}</span>
+            {single.unitLabel}: <s className="text-gray-400">MVR {formatMVR(single.price)}</s>{" "}
+            <span className="font-bold text-red-600">MVR {formatMVR(dealPrice(single.price, percent))}</span>
           </p>
+        )}
+        {picked.length > 1 && percent >= 1 && percent <= 90 && (
+          <p className="mt-1.5 text-xs text-gray-600">{percent}% comes off every pack size of all {picked.length} products.</p>
         )}
       </div>
 
@@ -249,27 +325,41 @@ function DealForm({ products }: { products: DealProductOption[] }) {
             />
           )}
         </div>
-        <label className="mb-1 mt-3 block text-xs font-semibold text-gray-600">Runs for</label>
+        <label className="mb-1 mt-3 block text-xs font-semibold text-gray-600">Ends</label>
         <div className="flex flex-wrap gap-1.5">
-          {DURATIONS[kind].map((d) => (
+          {[...DURATIONS[kind], { label: "Pick date & time", hours: 0 }].map((d) => (
             <button
               key={d.hours}
               type="button"
-              onClick={() => setHours(d.hours)}
+              onClick={() => {
+                setHours(d.hours);
+                if (d.hours === 0 && !endLocal) {
+                  const from = startMode === "later" && startLocal ? new Date(startLocal).getTime() : Date.now();
+                  setEndLocal(toLocalInput(from + 24 * 3600 * 1000));
+                }
+              }}
               className={`rounded-full px-3 py-1 text-xs font-semibold ring-1 ${
                 hours === d.hours ? "bg-gray-900 text-white ring-gray-900" : "bg-white text-gray-600 ring-gray-200 hover:ring-gray-300"
               }`}
             >
-              {d.label}
+              {d.hours === 0 ? d.label : `after ${d.label}`}
             </button>
           ))}
         </div>
+        {hours === 0 && (
+          <input
+            type="datetime-local"
+            value={endLocal}
+            onChange={(e) => setEndLocal(e.target.value)}
+            className="mt-2 rounded-md border border-gray-300 px-2 py-1 text-sm"
+          />
+        )}
       </div>
 
       {/* Cap */}
       <div>
         <label htmlFor="deal-max" className="mb-1 block text-xs font-semibold text-gray-600">
-          Quantity at the deal price <span className="font-normal text-gray-400">(optional)</span>
+          Quantity at the deal price <span className="font-normal text-gray-400">(optional{picked.length > 1 ? ", per product" : ""})</span>
         </label>
         <input
           id="deal-max"
@@ -289,10 +379,14 @@ function DealForm({ products }: { products: DealProductOption[] }) {
 
       <button
         type="submit"
-        disabled={pending || !productId || (startMode === "later" && !startLocal)}
+        disabled={pending || picked.length === 0 || (startMode === "later" && !startLocal) || (hours === 0 && !endLocal)}
         className="w-full rounded-md bg-gradient-to-r from-red-600 to-orange-500 py-2 text-sm font-bold text-white shadow-sm hover:opacity-95 disabled:opacity-50"
       >
-        {pending ? "Saving…" : `Start ${kind === "FLASH" ? "flash deal" : "limited-time deal"}`}
+        {pending
+          ? "Saving…"
+          : `${startMode === "later" ? "Schedule" : "Start"} ${kind === "FLASH" ? "flash deal" : "limited-time deal"}${
+              picked.length > 1 ? ` on ${picked.length} products` : ""
+            }`}
       </button>
     </form>
   );
@@ -339,6 +433,7 @@ function DealRow({ deal, state, now }: { deal: AdminDeal; state: "live" | "sched
       const res = await fn();
       setError(res?.error ?? null);
     });
+  const [editing, setEditing] = useState(false);
   const msLeft = Date.parse(state === "scheduled" ? deal.startsAt : deal.endsAt) - now;
   const hoursLeft = Math.max(0, msLeft / 3600000);
 
@@ -384,6 +479,17 @@ function DealRow({ deal, state, now }: { deal: AdminDeal; state: "live" | "sched
           <button
             type="button"
             disabled={pending}
+            onClick={() => setEditing((v) => !v)}
+            aria-expanded={editing}
+            className="inline-flex items-center gap-1 rounded-md border border-gray-300 px-2.5 py-1 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+          >
+            <Pencil size={11} /> Edit
+          </button>
+        )}
+        {state !== "ended" && (
+          <button
+            type="button"
+            disabled={pending}
             onClick={() => run(() => endDealNow(deal.id))}
             className="rounded-md border border-gray-300 px-2.5 py-1 text-xs font-semibold text-gray-700 hover:bg-gray-50"
           >
@@ -402,7 +508,88 @@ function DealRow({ deal, state, now }: { deal: AdminDeal; state: "live" | "sched
           <Trash2 size={14} />
         </button>
       </div>
+      {editing && <DealEditForm deal={deal} started={state === "live"} onDone={() => setEditing(false)} />}
     </li>
+  );
+}
+
+function DealEditForm({ deal, started, onDone }: { deal: AdminDeal; started: boolean; onDone: () => void }) {
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const [percent, setPercent] = useState(deal.percent);
+  const [startLocal, setStartLocal] = useState(() => toLocalInput(Date.parse(deal.startsAt)));
+  const [endLocal, setEndLocal] = useState(() => toLocalInput(Date.parse(deal.endsAt)));
+  const [maxQty, setMaxQty] = useState(deal.maxQty == null ? "" : String(deal.maxQty));
+
+  function save() {
+    const fd = new FormData();
+    fd.set("percent", String(percent));
+    fd.set("startsAt", new Date(startLocal).toISOString());
+    fd.set("endsAt", new Date(endLocal).toISOString());
+    fd.set("maxQty", maxQty);
+    startTransition(async () => {
+      const res = await updateDeal(deal.id, fd);
+      if (res?.error) setError(res.error);
+      else onDone();
+    });
+  }
+
+  return (
+    <div className="w-full space-y-3 rounded-lg border border-gray-200 bg-gray-50 p-3">
+      <div>
+        <label htmlFor={`edit-pct-${deal.id}`} className="mb-1 block text-xs font-semibold text-gray-600">
+          Discount
+        </label>
+        <PercentPicker id={`edit-pct-${deal.id}`} value={percent} onChange={setPercent} />
+      </div>
+      <div className="flex flex-wrap gap-3">
+        <label className="text-xs font-semibold text-gray-600">
+          Starts
+          <input
+            type="datetime-local"
+            value={startLocal}
+            disabled={started}
+            title={started ? "This deal has already started" : undefined}
+            onChange={(e) => setStartLocal(e.target.value)}
+            className="mt-1 block rounded-md border border-gray-300 px-2 py-1 text-sm font-normal disabled:bg-gray-100 disabled:text-gray-400"
+          />
+        </label>
+        <label className="text-xs font-semibold text-gray-600">
+          Ends
+          <input
+            type="datetime-local"
+            value={endLocal}
+            onChange={(e) => setEndLocal(e.target.value)}
+            className="mt-1 block rounded-md border border-gray-300 px-2 py-1 text-sm font-normal"
+          />
+        </label>
+        <label className="text-xs font-semibold text-gray-600">
+          Quantity limit
+          <input
+            type="number"
+            min={Math.max(1, deal.soldQty)}
+            value={maxQty}
+            onChange={(e) => setMaxQty(e.target.value)}
+            placeholder="No limit"
+            className="mt-1 block w-28 rounded-md border border-gray-300 px-2 py-1 text-sm font-normal"
+          />
+        </label>
+      </div>
+      {error && <p className="text-xs text-red-600">{error}</p>}
+      <div className="flex gap-2">
+        <button
+          type="button"
+          disabled={pending || !startLocal || !endLocal}
+          onClick={save}
+          className="rounded-md bg-brand-green px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-green-dark disabled:opacity-50"
+        >
+          {pending ? "Saving…" : "Save changes"}
+        </button>
+        <button type="button" onClick={onDone} className="rounded-md px-3 py-1.5 text-xs font-semibold text-gray-600 hover:bg-gray-100">
+          Cancel
+        </button>
+      </div>
+    </div>
   );
 }
 

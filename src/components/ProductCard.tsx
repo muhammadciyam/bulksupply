@@ -71,10 +71,8 @@ export function ProductCard({ product }: { product: ProductCardData }) {
 
   const listPrice = image?.price ?? unit.price;
   const price = deal ? dealPrice(listPrice, deal.percent) : listPrice;
-  // Deal extras: how much the customer saves, and how much of a capped deal has sold.
-  const saving = deal ? Math.round((listPrice - price) * 100) / 100 : 0;
+  // Units still available at the deal price, for capped deals only.
   const left = deal ? dealLeft(deal) : null;
-  const soldPct = deal?.maxQty ? Math.min(100, Math.round((deal.soldQty / deal.maxQty) * 100)) : null;
   const photoOutOfStock = image?.outOfStock ?? false;
   // A photo counts as a separate choice (its own cart line) once there's more
   // than one to choose from, or when it carries its own name or price.
@@ -165,7 +163,21 @@ export function ProductCard({ product }: { product: ProductCardData }) {
                 deal.kind === "FLASH" ? "bg-gradient-to-r from-red-600 to-orange-500" : "bg-orange-500"
               }`}
             >
-              {deal.kind === "FLASH" && <Zap size={11} fill="currentColor" />}-{deal.percent}%
+              {deal.kind === "FLASH" && <Zap size={11} fill="currentColor" className="animate-pulse" />}-{deal.percent}%
+            </span>
+          )}
+          {deal && (
+            <span
+              suppressHydrationWarning
+              title={`${DEAL_KIND_LABEL[deal.kind]} ends in`}
+              className="rounded-full bg-gray-900/75 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-white backdrop-blur"
+            >
+              {formatCountdown(Date.parse(deal.endsAt) - now)}
+            </span>
+          )}
+          {left != null && (
+            <span className="rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-bold text-red-600 shadow-sm backdrop-blur">
+              {left} left at this price
             </span>
           )}
           {badge?.label && (
@@ -238,27 +250,10 @@ export function ProductCard({ product }: { product: ProductCardData }) {
       )}
       {videoOpen && product.videoUrl && <VideoModal src={product.videoUrl} onClose={() => setVideoOpen(false)} />}
 
-      {/* Deal bar: what kind of deal, and how long it has left */}
-      {deal && (
-        <div
-          className={`mt-1.5 flex items-center justify-between gap-1 rounded-lg px-2 py-1 text-[11px] font-bold text-white ${
-            deal.kind === "FLASH" ? "bg-gradient-to-r from-red-600 to-orange-500" : "bg-orange-500"
-          }`}
-        >
-          <span className="flex min-w-0 items-center gap-1 truncate">
-            <Zap size={12} fill="currentColor" className={deal.kind === "FLASH" ? "animate-pulse" : ""} />
-            {DEAL_KIND_LABEL[deal.kind]}
-          </span>
-          <span suppressHydrationWarning className="shrink-0 tabular-nums">
-            {formatCountdown(Date.parse(deal.endsAt) - now)}
-          </span>
-        </div>
-      )}
-
       {/* Details: price, name and pack info, with the cart button at the bottom right */}
       <div className="flex grow items-end gap-2 px-1.5 pt-2 pb-1">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5 self-start">
-          <p className="flex flex-wrap items-baseline gap-x-1">
+          <p className="flex min-w-0 items-baseline gap-x-1 whitespace-nowrap">
             <span className={`text-[11px] font-semibold ${deal ? "text-red-500" : "text-gray-400"}`}>MVR</span>
             <span
               className={`text-lg font-extrabold leading-none tracking-tight ${
@@ -267,23 +262,8 @@ export function ProductCard({ product }: { product: ProductCardData }) {
             >
               {formatMVR(price)}
             </span>
-            {deal && <s className="text-[11px] text-gray-400">{formatMVR(listPrice)}</s>}
+            {deal && <s className="min-w-0 truncate text-[11px] text-gray-400">{formatMVR(listPrice)}</s>}
           </p>
-          {deal && saving > 0 && (
-            <p className="w-fit rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-bold text-red-600">
-              Save MVR {formatMVR(saving)}
-            </p>
-          )}
-          {soldPct != null && left != null && (
-            <div className="mt-0.5">
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-red-100">
-                <div className="h-full rounded-full bg-gradient-to-r from-red-600 to-orange-500" style={{ width: `${Math.max(soldPct, 6)}%` }} />
-              </div>
-              <p className="mt-0.5 text-[10px] font-semibold text-red-600">
-                {left <= 5 ? `Hurry! Only ${left} left at this price` : `${soldPct}% sold · ${left} left`}
-              </p>
-            </div>
-          )}
           <p className="mt-1 text-[13px] font-medium leading-snug text-gray-800 line-clamp-2" title={product.name}>
             {href ? (
               <Link href={href} className="hover:text-brand-green hover:underline underline-offset-2">

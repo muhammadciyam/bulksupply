@@ -3,8 +3,10 @@
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Check, Package, Play, Plus, Star, X } from "lucide-react";
+import { Check, Package, Play, Plus, Star, X, Zap } from "lucide-react";
 import { useCartStore } from "@/lib/cart-store";
+import { dealPrice, formatCountdown, isDealLive, type StoreDeal } from "@/lib/deals";
+import { useNow } from "@/lib/use-now";
 import { formatMVR, STOCK_BADGE } from "@/lib/format";
 import { ImageLightbox } from "./ImageLightbox";
 
@@ -22,6 +24,7 @@ export type ProductCardData = {
   name: string;
   slug?: string; // product page address: /product/<slug>
   rating?: { avg: number; count: number }; // only when the product has reviews
+  deal?: StoreDeal; // current or next flash / limited-time deal; check isDealLive before using
   sku: string;
   stockStatus: string;
   images: ProductCardImage[];
@@ -58,13 +61,16 @@ export function ProductCard({ product }: { product: ProductCardData }) {
   const [added, setAdded] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [videoOpen, setVideoOpen] = useState(false);
+  const now = useNow(!!product.deal);
+  const deal = isDealLive(product.deal, now) ? product.deal : null;
   const unit = product.units[unitIndex] ?? product.units[0];
   const badge = STOCK_BADGE[product.stockStatus];
   const image = product.images[imageIndex] ?? product.images[0];
 
   if (!unit) return null;
 
-  const price = image?.price ?? unit.price;
+  const listPrice = image?.price ?? unit.price;
+  const price = deal ? dealPrice(listPrice, deal.percent) : listPrice;
   const photoOutOfStock = image?.outOfStock ?? false;
   // A photo counts as a separate choice (its own cart line) once there's more
   // than one to choose from, or when it carries its own name or price.
@@ -91,6 +97,7 @@ export function ProductCard({ product }: { product: ProductCardData }) {
       unitLabel: unit.label,
       packSize: unit.packSize,
       price,
+      ...(deal ? { wasPrice: listPrice, dealEndsAt: deal.endsAt } : {}),
       gstRate: unit.gstRate ?? 0,
       // The photo shown on the card, so the cart can show it too.
       imageUrl: image?.url,
@@ -142,6 +149,20 @@ export function ProductCard({ product }: { product: ProductCardData }) {
         )}
 
         <div className="absolute top-2 left-2 flex flex-col items-start gap-1 pointer-events-none">
+          {deal && (
+            <span
+              className={`flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-extrabold text-white shadow-sm ${
+                deal.kind === "FLASH" ? "bg-gradient-to-r from-red-600 to-orange-500" : "bg-orange-500"
+              }`}
+            >
+              {deal.kind === "FLASH" && <Zap size={11} fill="currentColor" />}-{deal.percent}%
+            </span>
+          )}
+          {deal?.kind === "FLASH" && (
+            <span suppressHydrationWarning className="rounded-full bg-gray-900/75 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-white backdrop-blur">
+              {formatCountdown(Date.parse(deal.endsAt) - now)}
+            </span>
+          )}
           {badge?.label && (
             <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold shadow-sm ${badge.className}`}>{badge.label}</span>
           )}
@@ -215,15 +236,16 @@ export function ProductCard({ product }: { product: ProductCardData }) {
       {/* Details: price, name and pack info, with the cart button at the bottom right */}
       <div className="flex grow items-end gap-2 px-1.5 pt-2 pb-1">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5 self-start">
-          <p className="flex items-baseline gap-1">
-            <span className="text-[11px] font-semibold text-gray-400">MVR</span>
+          <p className="flex flex-wrap items-baseline gap-x-1">
+            <span className={`text-[11px] font-semibold ${deal ? "text-red-500" : "text-gray-400"}`}>MVR</span>
             <span
               className={`text-lg font-extrabold leading-none tracking-tight ${
-                photoOutOfStock ? "text-gray-400" : "text-brand-navy"
+                photoOutOfStock ? "text-gray-400" : deal ? "text-red-600" : "text-brand-navy"
               }`}
             >
               {formatMVR(price)}
             </span>
+            {deal && <s className="text-[11px] text-gray-400">{formatMVR(listPrice)}</s>}
           </p>
           <p className="mt-1 text-[13px] font-medium leading-snug text-gray-800 line-clamp-2" title={product.name}>
             {href ? (

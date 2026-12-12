@@ -121,6 +121,7 @@ model Product {
   orderItems          OrderItem[]
   purchaseInvoiceItems PurchaseInvoiceItem[]
   reviews             ProductReview[]
+  deals               Deal[]
 }
 
 // A customer's star rating and comment on a product: one per customer per
@@ -382,4 +383,26 @@ model PurchaseInvoiceItem {
   costPriceExGst    Float
   costPriceIncGst   Float
   lineTotal         Float
+}
+
+enum DealKind {
+  FLASH // short sale (hours) with a live countdown, shown first
+  LIMITED // limited-time discount running for days
+}
+
+// A time-boxed percentage discount on every unit / photo price of one product.
+model Deal {
+  id        String   @id @default(cuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  kind      DealKind @default(FLASH)
+  percent   Int // 1-90 % off
+  startsAt  DateTime
+  endsAt    DateTime
+  maxQty    Int? // units sold at the deal price before it closes; null = no cap
+  soldQty   Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([endsAt])
+  @@index([productId])
 }

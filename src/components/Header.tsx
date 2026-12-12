@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
-import { Search, X, ShoppingCart, UserCircle, Store, LogOut, LayoutDashboard, PackageSearch } from "lucide-react";
+import { Flame, LayoutDashboard, LogOut, PackageSearch, Search, ShoppingCart, Store, UserCircle, X } from "lucide-react";
 import { Logo } from "./Logo";
 import { AuthModal } from "./AuthModal";
 import { useCartStore } from "@/lib/cart-store";
@@ -146,6 +146,15 @@ export function Header({ activeQuery = "" }: { activeQuery?: string }) {
                 <span className="truncate">{activeAccount ? activeAccount.name.toUpperCase() : "ACCOUNT"}</span>
               </button>
             )}
+
+            <Link
+              href="/deals"
+              title="Deals"
+              className="flex items-center justify-center gap-1 h-9 px-2 rounded-md text-red-600 hover:bg-red-50 transition-colors shrink-0 text-sm font-bold"
+            >
+              <Flame size={19} className="fill-orange-400 text-red-600" />
+              <span className="hidden sm:inline">Deals</span>
+            </Link>
 
             <Link
               href="/track"

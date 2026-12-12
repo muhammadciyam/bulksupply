@@ -14,6 +14,9 @@ import {
 } from "@/lib/checkout-contact";
 import { siteUrl } from "@/lib/email";
 import { sendOrderPlacedEmail } from "@/lib/order-emails";
+import { getLiveDealsFor } from "@/lib/deals-server";
+import { dealLeft } from "@/lib/deals";
+import { priceLine } from "@/lib/line-pricing";
 
 class OutOfStockError extends Error {}
 
@@ -109,10 +112,16 @@ export async function POST(req: Request) {
   // Prices and per-photo stock come from the database, never the client: a
   // photo can carry its own price and be marked out of stock at any time.
   const productIds = [...new Set(lines.map((l) => l.productId))];
-  const products = await prisma.product.findMany({
-    where: { id: { in: productIds } },
-    include: { units: true, images: true },
-  });
+  const [products, deals] = await Promise.all([
+    prisma.product.findMany({
+      where: { id: { in: productIds } },
+      include: { units: true, images: true },
+    }),
+    // Live flash / limited-time deals take their % off the catalogue price.
+    getLiveDealsFor(productIds),
+  ]);
+  // Units bought at each deal's price, to respect a deal's quantity cap.
+  const dealDemand = new Map<string, { qty: number; name: string; left: number | null }>();
   const items: {
     productId: string;
     unitLabel: string;
@@ -150,7 +159,12 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
-    const unitPrice = variant?.price ?? unit.price;
+    const { price: unitPrice, deal } = priceLine(unit, variant, deals[product.id]);
+    if (deal) {
+      const d = dealDemand.get(deal.id) ?? { qty: 0, name: product.name, left: dealLeft(deal) };
+      d.qty += quantity;
+      dealDemand.set(deal.id, d);
+    }
     items.push({
       productId: product.id,
       unitLabel: unit.label,
@@ -186,6 +200,15 @@ export async function POST(req: Request) {
     }
   }
 
+  for (const d of dealDemand.values()) {
+    if (d.left != null && d.qty > d.left) {
+      return NextResponse.json(
+        { error: `Only ${d.left} of ${d.name} left at the deal price. Please lower the quantity in your cart.` },
+        { status: 400 }
+      );
+    }
+  }
+
   const customer = await resolveCustomer(isCustomer ? session!.user.id : undefined, contact);
   if ("error" in customer) return customer.error;
 
@@ -209,6 +232,15 @@ export async function POST(req: Request) {
           data: { stockQty: { decrement: d.qty } },
         });
         if (res.count === 0) throw new OutOfStockError(`${d.name} just sold out or has less stock left. Please check your cart.`);
+      }
+      // Claim deal units; fails if others took the last ones at the deal price first.
+      for (const [id, d] of dealDemand) {
+        const claimed = await tx.$executeRaw`
+          UPDATE "Deal" SET "soldQty" = "soldQty" + ${d.qty}
+          WHERE "id" = ${id} AND ("maxQty" IS NULL OR "soldQty" + ${d.qty} <= "maxQty")`;
+        if (claimed === 0) {
+          throw new OutOfStockError(`The deal on ${d.name} just sold out. Please refresh your cart to see the current price.`);
+        }
       }
       // Paying at checkout skips the confirm/quote steps: prices come from the
       // catalogue, so the order goes straight to awaiting slip verification.
@@ -249,6 +281,8 @@ export async function POST(req: Request) {
 
   // Stock counts are shown on the storefront, so drop the cached product list now.
   if (demand.size > 0) revalidateTag("products", { expire: 0 });
+  // Deal "sold" counts are shown too.
+  if (dealDemand.size > 0) revalidateTag("deals", { expire: 0 });
 
   await prisma.notification.create({
     data: {

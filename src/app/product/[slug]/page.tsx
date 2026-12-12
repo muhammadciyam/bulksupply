@@ -8,7 +8,8 @@ import { ProductCard } from "@/components/ProductCard";
 import { prisma } from "@/lib/prisma";
 import { getCategories, getStorefrontProducts } from "@/lib/cached-data";
 import { getRatingSummaries } from "@/lib/reviews";
-import { toStorefrontProduct, withRatings, type StorefrontProduct } from "@/lib/storefront";
+import { toStorefrontProduct, withDeals, withRatings, type StorefrontProduct } from "@/lib/storefront";
+import { getStorefrontDeals } from "@/lib/deals-server";
 import { ProductDetail } from "./ProductDetail";
 import { Reviews, type ReviewView } from "./Reviews";
 
@@ -30,16 +31,17 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 
 export default async function ProductPage({ params }: Params) {
   const { slug } = await params;
-  const [rows, categories, ratings, session] = await Promise.all([
+  const [rows, categories, ratings, session, deals] = await Promise.all([
     getStorefrontProducts({}),
     getCategories(),
     getRatingSummaries(),
     auth(),
+    getStorefrontDeals(),
   ]);
   const row = rows.find((p) => p.slug === slug);
   if (!row) notFound();
 
-  const all = withRatings(rows.map(toStorefrontProduct), ratings);
+  const all = withDeals(withRatings(rows.map(toStorefrontProduct), ratings), deals);
   const product = all.find((p) => p.id === row.id)!;
 
   const [reviewRows, soldAgg] = await Promise.all([

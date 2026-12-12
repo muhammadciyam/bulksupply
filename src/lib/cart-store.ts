@@ -19,7 +19,13 @@ export type CartLine = {
   maxQty?: number | null;
   // GST % included in price (0 = none). Undefined on lines saved before carts tracked GST.
   gstRate?: number;
+  // Set while the price is a deal price: the normal price, and when the deal ends.
+  wasPrice?: number;
+  dealEndsAt?: string;
 };
+
+// The current price of a line, as /api/cart-prices returns it.
+export type LinePriceInfo = { price: number; wasPrice: number | null; dealEndsAt: string | null };
 
 // GST already included in the cart's prices, for the cart's totals breakdown.
 export function cartGstSummary(lines: CartLine[]) {
@@ -58,6 +64,8 @@ type CartState = {
   clear: () => void;
   // Fills in photos (by productId) and GST rates (by "productId|unitLabel") that older lines lack.
   fillLineInfo: (info: { images: Record<string, string>; gst: Record<string, number> }) => void;
+  // Applies current prices (keyed by cartLineKey), e.g. when a deal starts or ends.
+  applyPrices: (prices: Record<string, LinePriceInfo>) => void;
   setActiveAccount: (id: string | null) => void;
   openDrawer: () => void;
   closeDrawer: () => void;
@@ -78,7 +86,17 @@ export const useCartStore = create<CartState>()(
             return {
               lines: state.lines.map((l) =>
                 l === existing
-                  ? { ...l, imageUrl: l.imageUrl ?? line.imageUrl, gstRate: line.gstRate ?? l.gstRate, maxQty: line.maxQty, quantity: clampQty(l.quantity + qty, line.maxQty) }
+                  ? {
+                      ...l,
+                      imageUrl: l.imageUrl ?? line.imageUrl,
+                      gstRate: line.gstRate ?? l.gstRate,
+                      maxQty: line.maxQty,
+                      quantity: clampQty(l.quantity + qty, line.maxQty),
+                      // Adding again takes the price shown now (a deal may have started or ended).
+                      price: line.price,
+                      wasPrice: line.wasPrice,
+                      dealEndsAt: line.dealEndsAt,
+                    }
                   : l
               ),
             };
@@ -108,6 +126,20 @@ export const useCartStore = create<CartState>()(
             return next;
           }),
         })),
+      applyPrices: (prices) =>
+        set((state) => {
+          let changed = false;
+          const lines = state.lines.map((l) => {
+            const p = prices[cartLineKey(l)];
+            if (!p) return l;
+            const wasPrice = p.wasPrice ?? undefined;
+            const dealEndsAt = p.dealEndsAt ?? undefined;
+            if (l.price === p.price && l.wasPrice === wasPrice && l.dealEndsAt === dealEndsAt) return l;
+            changed = true;
+            return { ...l, price: p.price, wasPrice, dealEndsAt };
+          });
+          return changed ? { lines } : state;
+        }),
       setActiveAccount: (id) => set({ activeAccountId: id }),
       openDrawer: () => set({ drawerOpen: true }),
       closeDrawer: () => set({ drawerOpen: false }),

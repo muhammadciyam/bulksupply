@@ -1,5 +1,6 @@
 import type { ProductCardData } from "@/components/ProductCard";
 import { isVariantOutOfStock } from "@/lib/variant-stock";
+import type { StoreDeal } from "@/lib/deals";
 
 // Shared (client-safe) storefront shapes and filtering. The same product list is
 // rendered by the server and cached in the browser, so both sides filter alike.
@@ -60,6 +61,11 @@ export function withRatings<T extends { id: string }>(
   ratings: Record<string, { avg: number; count: number }>
 ): T[] {
   return products.map((p) => (ratings[p.id] ? { ...p, rating: ratings[p.id] } : p));
+}
+
+// Adds each product's current (or next) deal.
+export function withDeals<T extends { id: string }>(products: T[], deals: Record<string, StoreDeal>): T[] {
+  return products.map((p) => (deals[p.id] ? { ...p, deal: deals[p.id] } : p));
 }
 
 export function searchTerms(q: string | null | undefined): string[] {

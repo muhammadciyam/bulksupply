@@ -7,6 +7,7 @@ import { X, ShoppingCart, Minus, Plus, Trash2 } from "lucide-react";
 import { useCartStore, cartLineKey } from "@/lib/cart-store";
 import { CartThumb, useCartImageBackfill } from "./CartThumb";
 import { CartGstBreakdown, CartLineGst } from "./CartGst";
+import { CartLineDeal, CartLinePrice, useCartPriceSync } from "./CartDeal";
 import { formatMVR } from "@/lib/format";
 
 type Account = { id: string; name: string };
@@ -18,6 +19,7 @@ export function CartDrawer() {
   const closeDrawer = useCartStore((s) => s.closeDrawer);
   const lines = useCartStore((s) => s.lines);
   useCartImageBackfill();
+  useCartPriceSync(drawerOpen);
   const setQuantity = useCartStore((s) => s.setQuantity);
   const removeLine = useCartStore((s) => s.removeLine);
   const activeAccountId = useCartStore((s) => s.activeAccountId);
@@ -100,6 +102,7 @@ export function CartDrawer() {
                       {l.unitLabel} · {l.packSize}
                     </p>
                     <CartLineGst rate={l.gstRate} />
+                    <CartLineDeal line={l} />
                     <div className="flex items-center justify-between mt-2">
                       <div className="flex items-center border border-gray-200 rounded-md">
                         <button
@@ -118,9 +121,7 @@ export function CartDrawer() {
                           <Plus size={12} />
                         </button>
                       </div>
-                      <span className="text-sm font-semibold text-brand-green">
-                        MVR {formatMVR(l.price * l.quantity)}
-                      </span>
+                      <CartLinePrice line={l} />
                     </div>
                   </div>
                   <button

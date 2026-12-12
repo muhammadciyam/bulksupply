@@ -24,6 +24,7 @@ import { BankDetailsCard, type BankDetailsProps } from "@/components/BankDetails
 import { useCartStore, cartLineKey } from "@/lib/cart-store";
 import { CartThumb, useCartImageBackfill } from "@/components/CartThumb";
 import { CartGstBreakdown, CartLineGst } from "@/components/CartGst";
+import { CartLineDeal, CartLinePrice, useCartPriceSync } from "@/components/CartDeal";
 import { formatMVR } from "@/lib/format";
 
 const MAX_SLIP_SIZE = 5 * 1024 * 1024;
@@ -44,6 +45,7 @@ export function CartCheckout({ bank }: { bank: BankDetailsProps | null }) {
   const { status } = useSession();
   const lines = useCartStore((s) => s.lines);
   useCartImageBackfill();
+  useCartPriceSync(true);
   const setQuantity = useCartStore((s) => s.setQuantity);
   const removeLine = useCartStore((s) => s.removeLine);
   const clear = useCartStore((s) => s.clear);
@@ -357,6 +359,7 @@ export function CartCheckout({ bank }: { bank: BankDetailsProps | null }) {
                             {l.unitLabel} · {l.packSize}
                           </p>
                           <CartLineGst rate={l.gstRate} />
+                          <CartLineDeal line={l} />
                           <div className="mt-1.5 flex items-center justify-between">
                             <div className="flex items-center border border-gray-200 rounded-md">
                               <button
@@ -379,7 +382,7 @@ export function CartCheckout({ bank }: { bank: BankDetailsProps | null }) {
                                 <Plus size={12} />
                               </button>
                             </div>
-                            <span className="text-sm font-semibold text-brand-green">MVR {formatMVR(l.price * l.quantity)}</span>
+                            <CartLinePrice line={l} />
                           </div>
                         </div>
                         <button

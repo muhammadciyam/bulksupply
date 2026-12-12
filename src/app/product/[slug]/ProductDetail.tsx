@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   Check,
   ChevronLeft,
+  Clock,
   ChevronRight,
   Landmark,
   Minus,
@@ -17,11 +18,14 @@ import {
   ShoppingCart,
   Star,
   Truck,
+  Zap,
   ZoomIn,
 } from "lucide-react";
 import { ImageLightbox } from "@/components/ImageLightbox";
 import { useCartStore } from "@/lib/cart-store";
 import { formatMVR, STOCK_BADGE } from "@/lib/format";
+import { DEAL_KIND_LABEL, dealLeft, dealPrice, formatCountdown, isDealLive } from "@/lib/deals";
+import { useNow } from "@/lib/use-now";
 import type { ProductCardData } from "@/components/ProductCard";
 
 export function ProductDetail({
@@ -48,12 +52,15 @@ export function ProductDetail({
   const [added, setAdded] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [showVideo, setShowVideo] = useState(false);
+  const now = useNow(!!product.deal);
+  const deal = isDealLive(product.deal, now) ? product.deal : null;
 
   const unit = product.units[unitIndex] ?? product.units[0];
   const image = product.images[imageIndex] ?? product.images[0];
   if (!unit) return null;
 
-  const price = image?.price ?? unit.price;
+  const listPrice = image?.price ?? unit.price;
+  const price = deal ? dealPrice(listPrice, deal.percent) : listPrice;
   const photoOutOfStock = image?.outOfStock ?? false;
   const isVariant = !!image && (product.images.length > 1 || !!image.label || image.price != null || image.stockQty != null);
   const stockLeft = isVariant ? image.stockQty : null;
@@ -75,6 +82,7 @@ export function ProductDetail({
         unitLabel: unit.label,
         packSize: unit.packSize,
         price,
+        ...(deal ? { wasPrice: listPrice, dealEndsAt: deal.endsAt } : {}),
         gstRate: unit.gstRate ?? 0,
         imageUrl: image?.url,
         ...(isVariant ? { variantId: image.id, variantLabel: image.label, maxQty: image.stockQty } : {}),
@@ -238,13 +246,33 @@ export function ProductDetail({
           <span className="text-xs uppercase tracking-wide">SKU {product.sku}</span>
         </div>
 
+        {/* Deal banner */}
+        {deal && <DealBanner deal={deal} now={now} />}
+
         {/* Price */}
-        <div className="mt-4 rounded-2xl bg-gradient-to-r from-brand-green/10 via-brand-green/5 to-transparent px-4 py-3">
-          <p className="flex items-baseline gap-1.5">
-            <span className="text-sm font-semibold text-brand-green">MVR</span>
-            <span className="text-3xl font-extrabold tracking-tight text-brand-navy sm:text-4xl">{formatMVR(price)}</span>
+        <div
+          className={`rounded-2xl px-4 py-3 ${
+            deal
+              ? "rounded-t-none bg-gradient-to-r from-red-50 via-orange-50/60 to-transparent ring-1 ring-orange-100"
+              : "mt-4 bg-gradient-to-r from-brand-green/10 via-brand-green/5 to-transparent"
+          }`}
+        >
+          <p className="flex flex-wrap items-baseline gap-x-1.5">
+            <span className={`text-sm font-semibold ${deal ? "text-red-500" : "text-brand-green"}`}>MVR</span>
+            <span className={`text-3xl font-extrabold tracking-tight sm:text-4xl ${deal ? "text-red-600" : "text-brand-navy"}`}>
+              {formatMVR(price)}
+            </span>
             {showUnitChoice && <span className="text-sm text-gray-500">/ {unit.label}</span>}
+            {deal && (
+              <>
+                <s className="ml-1 text-base text-gray-400">MVR {formatMVR(listPrice)}</s>
+                <span className="rounded-md bg-red-600 px-1.5 py-0.5 text-xs font-bold text-white">-{deal.percent}%</span>
+              </>
+            )}
           </p>
+          {deal && (
+            <p className="mt-1 text-xs font-semibold text-green-700">You save MVR {formatMVR(listPrice - price)}</p>
+          )}
           {stockLeft != null && stockLeft > 0 && stockLeft <= 10 && (
             <p className="mt-1 text-xs font-semibold text-brand-red">Hurry, only {stockLeft} left!</p>
           )}
@@ -277,7 +305,11 @@ export function ProductDetail({
                   </span>
                   <span className="text-left leading-tight">
                     {img.label ?? `Photo ${i + 1}`}
-                    {img.price != null && <span className="block text-[11px] text-gray-500">MVR {formatMVR(img.price)}</span>}
+                    {img.price != null && (
+                      <span className="block text-[11px] text-gray-500">
+                        MVR {formatMVR(deal ? dealPrice(img.price, deal.percent) : img.price)}
+                      </span>
+                    )}
                   </span>
                 </button>
               ))}
@@ -469,5 +501,43 @@ export function Stars({ value, size = 14 }: { value: number; size?: number }) {
         ))}
       </span>
     </span>
+  );
+}
+
+// Bold strip above the price while a deal is live: what kind, how long is left
+// and, for capped deals, how much has been claimed.
+function DealBanner({ deal, now }: { deal: NonNullable<ProductCardData["deal"]>; now: number }) {
+  const flash = deal.kind === "FLASH";
+  const left = dealLeft(deal);
+  const claimed = deal.maxQty ? Math.min(100, Math.round((deal.soldQty / deal.maxQty) * 100)) : null;
+  return (
+    <div
+      className={`mt-4 rounded-t-2xl px-4 py-2.5 text-white ${
+        flash ? "bg-gradient-to-r from-red-600 via-orange-500 to-amber-400" : "bg-gradient-to-r from-orange-500 to-amber-500"
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="flex items-center gap-1.5 text-sm font-extrabold italic tracking-tight sm:text-base">
+          {flash ? <Zap size={18} className="fill-yellow-300 text-yellow-300" /> : <Clock size={17} />}
+          {DEAL_KIND_LABEL[deal.kind]}
+        </p>
+        <p className="flex items-center gap-1.5 text-xs font-medium">
+          Ends in
+          <span suppressHydrationWarning className="rounded-md bg-gray-900 px-1.5 py-0.5 font-bold tabular-nums">
+            {formatCountdown(Date.parse(deal.endsAt) - now)}
+          </span>
+        </p>
+      </div>
+      {claimed != null && (
+        <div className="mt-2 flex items-center gap-2">
+          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/30">
+            <div className="h-full rounded-full bg-yellow-300" style={{ width: `${Math.max(4, claimed)}%` }} />
+          </div>
+          <span className="shrink-0 text-[11px] font-semibold">
+            {left != null && left <= 10 ? `Only ${left} left at this price` : `${claimed}% claimed`}
+          </span>
+        </div>
+      )}
+    </div>
   );
 }

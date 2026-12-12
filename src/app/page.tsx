@@ -9,7 +9,6 @@ import { getStorefrontProducts, getBannerImages, getCategories } from "@/lib/cac
 import { filterProducts, toStorefrontProduct, withDeals, withRatings } from "@/lib/storefront";
 import { getRatingSummaries } from "@/lib/reviews";
 import { getStorefrontDeals } from "@/lib/deals-server";
-import { DealStrips } from "@/components/DealStrips";
 
 export default async function Home({
   searchParams,
@@ -52,8 +51,6 @@ export default async function Home({
         <div className="flex flex-col md:flex-row gap-6 mt-4 md:mt-6">
           <CategorySidebar activeSlug={category} />
           <section className="flex-1 min-w-0">
-            {/* Deals lead the page, but step aside while browsing a category or searching. */}
-            {!category && !q && <DealStrips products={allProducts.filter((p) => p.deal)} />}
             <Suspense>
               <ProductGrid initialProducts={products} />
             </Suspense>

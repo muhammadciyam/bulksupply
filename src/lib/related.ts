@@ -68,9 +68,9 @@ export function rankRelated(
     if (!sameBrand && nameMatch < 0.25 && !sharesCat && !sameFamily) continue;
 
     let score = 0;
-    // A brand match counts fully only near this product's category, so a "Golden"
+    // A brand match counts fully only inside this product's category, so a "Golden"
     // rice page shows other rice first, not Golden milk from another aisle.
-    if (sameBrand) score += sharesCat || sameFamily ? 30 : 12;
+    if (sameBrand) score += sharesCat ? 30 : sameFamily ? 15 : 8;
     score += Math.min(nameMatch, 3) * 25;
     if (sameMain) score += 35;
     else if (sharesCat) score += 25;

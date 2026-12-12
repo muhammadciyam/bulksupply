@@ -27,11 +27,16 @@ function subscribe(listener: () => void) {
 }
 
 const getSnapshot = () => now;
+// The server (and the first client render that hydrates it) must use the real
+// current time, not the moment this module was first loaded: a long-running
+// server would otherwise show ended deals as live. Rounded to the minute so
+// repeated calls within one render agree and the hydrating browser matches.
+const getServerSnapshot = () => Math.floor(Date.now() / 60000) * 60000;
 const noSubscribe = () => () => {};
 
 // The current time in ms, updated every second. Text that shows it should carry
 // suppressHydrationWarning, as the server rendered it a moment earlier.
 // Pass enabled=false (e.g. a card without a deal) to skip the per-second re-render.
 export function useNow(enabled = true): number {
-  return useSyncExternalStore(enabled ? subscribe : noSubscribe, getSnapshot, getSnapshot);
+  return useSyncExternalStore(enabled ? subscribe : noSubscribe, getSnapshot, getServerSnapshot);
 }

@@ -70,6 +70,7 @@ model User {
   accounts       BusinessAccount[]
   orders         Order[]
   assignedOrders Order[] @relation("DeliveryAssignments")
+  reviews        ProductReview[]
 }
 
 model BusinessAccount {
@@ -119,6 +120,26 @@ model Product {
   inventory           InventoryItem?
   orderItems          OrderItem[]
   purchaseInvoiceItems PurchaseInvoiceItem[]
+  reviews             ProductReview[]
+}
+
+// A customer's star rating and comment on a product: one per customer per
+// product (writing again updates it).
+model ProductReview {
+  id         String   @id @default(cuid())
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rating     Int // 1-5
+  comment    String?
+  // The customer had a (not cancelled) order containing this product when reviewing.
+  isVerified Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([productId, userId])
+  @@index([productId, createdAt])
 }
 
 // A product listed under more than its main category.

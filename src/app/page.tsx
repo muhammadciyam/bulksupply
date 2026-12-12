@@ -6,7 +6,8 @@ import { MobileCategoryFilter } from "@/components/MobileCategoryFilter";
 import { BannerCarousel } from "@/components/BannerCarousel";
 import { ProductGrid } from "@/components/ProductGrid";
 import { getStorefrontProducts, getBannerImages, getCategories } from "@/lib/cached-data";
-import { filterProducts, toStorefrontProduct } from "@/lib/storefront";
+import { filterProducts, toStorefrontProduct, withRatings } from "@/lib/storefront";
+import { getRatingSummaries } from "@/lib/reviews";
 
 export default async function Home({
   searchParams,
@@ -17,14 +18,15 @@ export default async function Home({
 
   // Load the whole catalogue (the same cached list /api/products serves) and
   // filter it exactly as the browser does, so first paint and the device copy agree.
-  const [productRows, categories, bannerImageRows] = await Promise.all([
+  const [productRows, categories, bannerImageRows, ratings] = await Promise.all([
     getStorefrontProducts({}),
     getCategories(),
     getBannerImages(),
+    getRatingSummaries(),
   ]);
   const products = filterProducts(
     {
-      products: productRows.map(toStorefrontProduct),
+      products: withRatings(productRows.map(toStorefrontProduct), ratings),
       categories: categories.map((c) => ({ id: c.id, slug: c.slug, parentId: c.parentId })),
     },
     { q, category }

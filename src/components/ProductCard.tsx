@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import { Check, Package, Play, Plus, X } from "lucide-react";
+import Link from "next/link";
+import { Check, Package, Play, Plus, Star, X } from "lucide-react";
 import { useCartStore } from "@/lib/cart-store";
 import { formatMVR, STOCK_BADGE } from "@/lib/format";
 import { ImageLightbox } from "./ImageLightbox";
@@ -19,6 +20,8 @@ export type ProductCardImage = {
 export type ProductCardData = {
   id: string;
   name: string;
+  slug?: string; // product page address: /product/<slug>
+  rating?: { avg: number; count: number }; // only when the product has reviews
   sku: string;
   stockStatus: string;
   images: ProductCardImage[];
@@ -75,6 +78,7 @@ export function ProductCard({ product }: { product: ProductCardData }) {
   const inCartThis = lines
     .filter((l) => l.productId === product.id && l.unitLabel === unit.label && (l.variantId ?? null) === (isVariant ? image.id : null))
     .reduce((s, l) => s + l.quantity, 0);
+  const href = product.slug ? `/product/${product.slug}` : null;
   // A plain "Each" unit (typical for price-by-photo products) adds nothing, so it isn't shown.
   const unitText = unit.label === "Each" && !unit.packSize ? null : unit.packSize ? `${unit.label} · ${unit.packSize}` : unit.label;
 
@@ -100,7 +104,23 @@ export function ProductCard({ product }: { product: ProductCardData }) {
     <div className="group relative flex flex-col rounded-2xl bg-white p-1.5 ring-1 ring-gray-100 shadow-[0_1px_3px_rgba(16,24,40,0.06)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_12px_28px_-8px_rgba(16,24,40,0.18)] hover:ring-brand-green/25">
       {/* Photo, with everything that belongs to it layered on top */}
       <div className="relative aspect-[4/5] overflow-hidden rounded-xl bg-gray-50 flex items-center justify-center">
-        {image ? (
+        {image && href ? (
+          <Link
+            href={href}
+            aria-label={`See details of ${product.name}`}
+            className="absolute inset-0 outline-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-green"
+          >
+            <Image
+              src={image.url}
+              alt={image.label ? `${product.name} – ${image.label}` : product.name}
+              fill
+              className={`object-cover transition-transform duration-500 ease-out group-hover:scale-[1.06] ${
+                photoOutOfStock ? "grayscale opacity-60" : ""
+              }`}
+              sizes="(max-width: 640px) 50vw, (max-width: 1280px) 25vw, 16vw"
+            />
+          </Link>
+        ) : image ? (
           <button
             type="button"
             onClick={() => setLightboxOpen(true)}
@@ -206,8 +226,21 @@ export function ProductCard({ product }: { product: ProductCardData }) {
             </span>
           </p>
           <p className="mt-1 text-[13px] font-medium leading-snug text-gray-800 line-clamp-2" title={product.name}>
-            {product.name}
+            {href ? (
+              <Link href={href} className="hover:text-brand-green hover:underline underline-offset-2">
+                {product.name}
+              </Link>
+            ) : (
+              product.name
+            )}
           </p>
+          {product.rating && (
+            <p className="flex items-center gap-1 text-[11px] text-gray-500">
+              <Star size={11} className="fill-amber-400 text-amber-400" />
+              <span className="font-semibold text-gray-700">{product.rating.avg.toFixed(1)}</span>
+              <span>({product.rating.count})</span>
+            </p>
+          )}
           {image?.label && <p className="truncate text-[11px] font-semibold text-brand-green">{image.label}</p>}
 
           {product.units.length > 1 ? (

@@ -1,6 +1,10 @@
 import type { NextAuthConfig } from "next-auth";
 
 export const authConfig: NextAuthConfig = {
+  // Auth.js trusts the request host only on Vercel by default; on any other
+  // host (`next start`, a VPS) every auth() call throws UntrustedHost and the
+  // page fails with "An error occurred in the Server Components render".
+  trustHost: true,
   pages: {
     signIn: "/",
   },

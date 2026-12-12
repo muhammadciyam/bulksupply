@@ -9,6 +9,7 @@
     "lint": "eslint",
     "seed": "tsx prisma/seed.ts",
     "seed:categories": "tsx prisma/seed-categories.ts",
+    "seed:samples": "tsx prisma/seed-samples.ts",
     "postinstall": "prisma generate"
   },
   "dependencies": {

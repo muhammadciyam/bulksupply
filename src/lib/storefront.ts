@@ -16,6 +16,7 @@ export type StorefrontSnapshot = {
 type ProductRow = {
   id: string;
   name: string;
+  slug: string;
   sku: string;
   stockStatus: string;
   categoryId: string;
@@ -30,6 +31,7 @@ export function toStorefrontProduct(p: ProductRow): StorefrontProduct {
   return {
     id: p.id,
     name: p.name,
+    slug: p.slug,
     sku: p.sku,
     stockStatus: p.stockStatus,
     categoryId: p.categoryId,
@@ -50,6 +52,14 @@ export function toStorefrontProduct(p: ProductRow): StorefrontProduct {
       stockQty: img.stockQty,
     })),
   };
+}
+
+// Adds each product's star rating (when it has reviews) for the cards.
+export function withRatings<T extends { id: string }>(
+  products: T[],
+  ratings: Record<string, { avg: number; count: number }>
+): T[] {
+  return products.map((p) => (ratings[p.id] ? { ...p, rating: ratings[p.id] } : p));
 }
 
 export function searchTerms(q: string | null | undefined): string[] {

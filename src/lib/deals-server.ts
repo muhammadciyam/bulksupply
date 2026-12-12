@@ -78,3 +78,14 @@ export async function getLiveDealsFor(productIds: string[]): Promise<Record<stri
   for (const id of Object.keys(picked)) if (!isDealLive(picked[id], now.getTime())) delete picked[id];
   return picked;
 }
+
+// Products whose deal is live now, soonest-ending first, plus how many deals are
+// still to start.
+export function splitByDeal<T extends { deal?: StoreDeal }>(products: T[]) {
+  const now = Date.now();
+  const live = products
+    .filter((p) => isDealLive(p.deal, now))
+    .sort((a, b) => Date.parse(a.deal!.endsAt) - Date.parse(b.deal!.endsAt));
+  const upcoming = products.filter((p) => p.deal && Date.parse(p.deal.startsAt) > now).length;
+  return { live, upcoming };
+}

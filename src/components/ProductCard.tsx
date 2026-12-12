@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Check, Package, Play, Plus, Star, X, Zap } from "lucide-react";
 import { useCartStore } from "@/lib/cart-store";
-import { dealPrice, formatCountdown, isDealLive, type StoreDeal } from "@/lib/deals";
+import { DEAL_KIND_LABEL, dealLeft, dealPrice, formatCountdown, isDealLive, type StoreDeal } from "@/lib/deals";
 import { useNow } from "@/lib/use-now";
 import { formatMVR, STOCK_BADGE } from "@/lib/format";
 import { ImageLightbox } from "./ImageLightbox";
@@ -71,6 +71,10 @@ export function ProductCard({ product }: { product: ProductCardData }) {
 
   const listPrice = image?.price ?? unit.price;
   const price = deal ? dealPrice(listPrice, deal.percent) : listPrice;
+  // Deal extras: how much the customer saves, and how much of a capped deal has sold.
+  const saving = deal ? Math.round((listPrice - price) * 100) / 100 : 0;
+  const left = deal ? dealLeft(deal) : null;
+  const soldPct = deal?.maxQty ? Math.min(100, Math.round((deal.soldQty / deal.maxQty) * 100)) : null;
   const photoOutOfStock = image?.outOfStock ?? false;
   // A photo counts as a separate choice (its own cart line) once there's more
   // than one to choose from, or when it carries its own name or price.
@@ -108,7 +112,13 @@ export function ProductCard({ product }: { product: ProductCardData }) {
   }
 
   return (
-    <div className="group relative flex flex-col rounded-2xl bg-white p-1.5 ring-1 ring-gray-100 shadow-[0_1px_3px_rgba(16,24,40,0.06)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_12px_28px_-8px_rgba(16,24,40,0.18)] hover:ring-brand-green/25">
+    <div
+      className={`group relative flex flex-col rounded-2xl bg-white p-1.5 transition-all duration-300 hover:-translate-y-1 ${
+        deal
+          ? "ring-2 ring-red-500/70 shadow-[0_4px_14px_-4px_rgba(224,48,58,0.35)] hover:shadow-[0_14px_30px_-8px_rgba(224,48,58,0.45)]"
+          : "ring-1 ring-gray-100 shadow-[0_1px_3px_rgba(16,24,40,0.06)] hover:shadow-[0_12px_28px_-8px_rgba(16,24,40,0.18)] hover:ring-brand-green/25"
+      }`}
+    >
       {/* Photo, with everything that belongs to it layered on top */}
       <div className="relative aspect-[4/5] overflow-hidden rounded-xl bg-gray-50 flex items-center justify-center">
         {image && href ? (
@@ -156,11 +166,6 @@ export function ProductCard({ product }: { product: ProductCardData }) {
               }`}
             >
               {deal.kind === "FLASH" && <Zap size={11} fill="currentColor" />}-{deal.percent}%
-            </span>
-          )}
-          {deal?.kind === "FLASH" && (
-            <span suppressHydrationWarning className="rounded-full bg-gray-900/75 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-white backdrop-blur">
-              {formatCountdown(Date.parse(deal.endsAt) - now)}
             </span>
           )}
           {badge?.label && (
@@ -233,6 +238,23 @@ export function ProductCard({ product }: { product: ProductCardData }) {
       )}
       {videoOpen && product.videoUrl && <VideoModal src={product.videoUrl} onClose={() => setVideoOpen(false)} />}
 
+      {/* Deal bar: what kind of deal, and how long it has left */}
+      {deal && (
+        <div
+          className={`mt-1.5 flex items-center justify-between gap-1 rounded-lg px-2 py-1 text-[11px] font-bold text-white ${
+            deal.kind === "FLASH" ? "bg-gradient-to-r from-red-600 to-orange-500" : "bg-orange-500"
+          }`}
+        >
+          <span className="flex min-w-0 items-center gap-1 truncate">
+            <Zap size={12} fill="currentColor" className={deal.kind === "FLASH" ? "animate-pulse" : ""} />
+            {DEAL_KIND_LABEL[deal.kind]}
+          </span>
+          <span suppressHydrationWarning className="shrink-0 tabular-nums">
+            {formatCountdown(Date.parse(deal.endsAt) - now)}
+          </span>
+        </div>
+      )}
+
       {/* Details: price, name and pack info, with the cart button at the bottom right */}
       <div className="flex grow items-end gap-2 px-1.5 pt-2 pb-1">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5 self-start">
@@ -247,6 +269,21 @@ export function ProductCard({ product }: { product: ProductCardData }) {
             </span>
             {deal && <s className="text-[11px] text-gray-400">{formatMVR(listPrice)}</s>}
           </p>
+          {deal && saving > 0 && (
+            <p className="w-fit rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-bold text-red-600">
+              Save MVR {formatMVR(saving)}
+            </p>
+          )}
+          {soldPct != null && left != null && (
+            <div className="mt-0.5">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-red-100">
+                <div className="h-full rounded-full bg-gradient-to-r from-red-600 to-orange-500" style={{ width: `${Math.max(soldPct, 6)}%` }} />
+              </div>
+              <p className="mt-0.5 text-[10px] font-semibold text-red-600">
+                {left <= 5 ? `Hurry! Only ${left} left at this price` : `${soldPct}% sold · ${left} left`}
+              </p>
+            </div>
+          )}
           <p className="mt-1 text-[13px] font-medium leading-snug text-gray-800 line-clamp-2" title={product.name}>
             {href ? (
               <Link href={href} className="hover:text-brand-green hover:underline underline-offset-2">
@@ -297,8 +334,12 @@ export function ProductCard({ product }: { product: ProductCardData }) {
                 : "Add to cart"
           }
           aria-label={photoOutOfStock ? "Out of stock" : added ? "Added to cart" : "Add to cart"}
-          className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full shadow-md shadow-brand-green/30 transition-all duration-200 outline-none active:scale-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-green disabled:bg-gray-200 disabled:text-gray-400 disabled:shadow-none disabled:cursor-not-allowed ${
-            added ? "bg-brand-green/15 text-brand-green shadow-none" : "bg-brand-green text-white hover:scale-110 hover:bg-brand-green-dark"
+          className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full shadow-md transition-all duration-200 outline-none active:scale-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-green disabled:bg-gray-200 disabled:text-gray-400 disabled:shadow-none disabled:cursor-not-allowed ${
+            added
+              ? "bg-brand-green/15 text-brand-green shadow-none"
+              : deal
+                ? "bg-red-600 text-white shadow-red-500/30 hover:scale-110 hover:bg-red-700"
+                : "bg-brand-green text-white shadow-brand-green/30 hover:scale-110 hover:bg-brand-green-dark"
           }`}
         >
           {added ? <Check size={18} strokeWidth={3} /> : <Plus size={20} strokeWidth={2.5} />}

@@ -17,6 +17,7 @@ import { sendOrderPlacedEmail } from "@/lib/order-emails";
 import { getLiveDealsFor } from "@/lib/deals-server";
 import { dealLeft } from "@/lib/deals";
 import { priceLine } from "@/lib/line-pricing";
+import { orderTotal } from "@/lib/tax";
 
 class OutOfStockError extends Error {}
 
@@ -304,5 +305,7 @@ export async function POST(req: Request) {
     trackingToken,
     trackingUrl: trackingPath(order.orderNumber, trackingToken),
     isGuest: !isCustomer,
+    // What the customer owes, for paying online straight away.
+    total: orderTotal({ items, taxMode: order.taxMode, taxAmount: order.taxAmount }),
   });
 }

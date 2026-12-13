@@ -2,7 +2,7 @@ import { redirect, notFound } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { formatDate, formatMVR, ORDER_STATUS_LABEL } from "@/lib/format";
-import { upsertDelivery, assignDelivery, verifyPaymentSlip, rejectPaymentSlip, generateInvoice } from "../../actions";
+import { upsertDelivery, assignDelivery, verifyPaymentSlip, rejectPaymentSlip, generateInvoice, refundPaypalPayment } from "../../actions";
 import { StatusControls } from "./StatusControls";
 import { AssignDriver } from "./AssignDriver";
 import { PaymentPanel } from "./PaymentPanel";
@@ -100,6 +100,11 @@ export default async function AdminOrderDetailPage({
                     verifiedAt: order.paymentSlip.verifiedAt?.toISOString() ?? null,
                     verifiedBy: order.paymentSlip.verifiedBy,
                     rejectionReason: order.paymentSlip.rejectionReason,
+                    method: order.paymentSlip.method,
+                    paidAmount: order.paymentSlip.paidAmount,
+                    paidCurrency: order.paymentSlip.paidCurrency,
+                    paypalCaptureId: order.paymentSlip.paypalCaptureId,
+                    refundedAt: order.paymentSlip.refundedAt?.toISOString() ?? null,
                   }
                 : null
             }
@@ -117,6 +122,7 @@ export default async function AdminOrderDetailPage({
             onVerify={verifyPaymentSlip}
             onReject={rejectPaymentSlip}
             onGenerate={generateInvoice}
+            onRefund={refundPaypalPayment}
           />
         </div>
       )}

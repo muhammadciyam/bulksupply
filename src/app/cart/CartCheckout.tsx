@@ -21,6 +21,7 @@ import { Header } from "@/components/Header";
 import { AuthModal } from "@/components/AuthModal";
 import { FileChooserInput } from "@/components/FileChooserInput";
 import { BankDetailsCard, type BankDetailsProps } from "@/components/BankDetailsCard";
+import { PayPalPay, usdEstimate, type PaypalPublicConfig } from "@/components/PayPalPay";
 import { useCartStore, cartLineKey } from "@/lib/cart-store";
 import { CartThumb, useCartImageBackfill } from "@/components/CartThumb";
 import { CartGstBreakdown, CartLineGst } from "@/components/CartGst";
@@ -36,12 +37,17 @@ type Placed = {
   trackingUrl: string;
   isGuest: boolean;
   payNow: boolean;
+  payWith: PayMethod;
+  trackingToken: string;
+  total: number;
   emailUpdates: boolean;
   slip: "uploaded" | "failed" | "none";
   slipError?: string;
 };
 
-export function CartCheckout({ bank }: { bank: BankDetailsProps | null }) {
+type PayMethod = "bank" | "paypal" | "later";
+
+export function CartCheckout({ bank, paypal }: { bank: BankDetailsProps | null; paypal: PaypalPublicConfig | null }) {
   const { status } = useSession();
   const lines = useCartStore((s) => s.lines);
   useCartImageBackfill();
@@ -59,7 +65,9 @@ export function CartCheckout({ bank }: { bank: BankDetailsProps | null }) {
   const [location, setLocation] = useState("");
   const [addressDetails, setAddressDetails] = useState("");
   const [note, setNote] = useState("");
-  const [payNow, setPayNow] = useState(true);
+  const [payMethod, setPayMethod] = useState<PayMethod>("bank");
+  // Paying now (bank slip or PayPal) skips the confirm step; "later" waits for a quote.
+  const payNow = payMethod !== "later";
   const [emailUpdates, setEmailUpdates] = useState(true);
   const slipRef = useRef<HTMLInputElement>(null);
 
@@ -108,7 +116,7 @@ export function CartCheckout({ bank }: { bank: BankDetailsProps | null }) {
     setNeedsLogin(false);
 
     const file = slipRef.current?.files?.[0];
-    if (payNow) {
+    if (payMethod === "bank") {
       const problem = slipProblem(file);
       if (problem) {
         setError(problem);
@@ -141,7 +149,7 @@ export function CartCheckout({ bank }: { bank: BankDetailsProps | null }) {
     // The order exists now; a failed slip upload can be retried from the tracking page.
     let slip: Placed["slip"] = "none";
     let slipError: string | undefined;
-    if (payNow && file) {
+    if (payMethod === "bank" && file) {
       const err = await uploadSlip(data.orderId, data.trackingToken, file);
       slip = err ? "failed" : "uploaded";
       slipError = err ?? undefined;
@@ -155,6 +163,9 @@ export function CartCheckout({ bank }: { bank: BankDetailsProps | null }) {
       trackingUrl: data.trackingUrl,
       isGuest: data.isGuest,
       payNow,
+      payWith: payMethod,
+      trackingToken: data.trackingToken,
+      total: typeof data.total === "number" ? data.total : total,
       emailUpdates,
       slip,
       slipError,
@@ -171,7 +182,7 @@ export function CartCheckout({ bank }: { bank: BankDetailsProps | null }) {
       <Header />
       <main className="max-w-5xl mx-auto w-full px-4 py-8 flex-1">
         {placed ? (
-          <OrderPlaced placed={placed} onRegister={() => setAuthMode("register")} />
+          <OrderPlaced placed={placed} paypal={paypal} onRegister={() => setAuthMode("register")} />
         ) : (
           <>
             <h1 className="text-xl font-bold text-brand-navy mb-6">{lines.length ? "Checkout" : "Your Cart"}</h1>
@@ -311,23 +322,43 @@ export function CartCheckout({ bank }: { bank: BankDetailsProps | null }) {
                     <h2 className="flex items-center gap-2 text-sm font-semibold text-gray-800 mb-3">
                       <CreditCard size={16} className="text-brand-green" /> Payment
                     </h2>
-                    <div className="grid gap-2 sm:grid-cols-2 mb-3">
+                    <div className={`grid gap-2 mb-3 ${paypal ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
                       <Choice
-                        checked={payNow}
-                        onSelect={() => setPayNow(true)}
+                        checked={payMethod === "bank"}
+                        onSelect={() => setPayMethod("bank")}
                         icon={<CreditCard size={16} />}
                         title="Bank transfer now"
                         hint="Upload your transfer slip"
                       />
+                      {paypal && (
+                        <Choice
+                          checked={payMethod === "paypal"}
+                          onSelect={() => setPayMethod("paypal")}
+                          icon={<PaypalMark />}
+                          title="PayPal or card"
+                          hint="Pay online, confirmed instantly"
+                        />
+                      )}
                       <Choice
-                        checked={!payNow}
-                        onSelect={() => setPayNow(false)}
+                        checked={payMethod === "later"}
+                        onSelect={() => setPayMethod("later")}
                         icon={<Clock size={16} />}
                         title="Pay later"
                         hint="We confirm stock first"
                       />
                     </div>
-                    {payNow ? (
+                    {payMethod === "paypal" && paypal ? (
+                      <div className="rounded-md bg-[#ffc439]/15 px-3 py-2.5 text-xs text-gray-700 space-y-1">
+                        <p>
+                          After you place the order, pay securely with your <strong>PayPal account or any debit / credit card</strong>.
+                          Your order is confirmed as soon as the payment goes through.
+                        </p>
+                        <p className="text-gray-500">
+                          About <strong className="text-gray-800">USD {usdEstimate(total, paypal.mvrPerUsd).toFixed(2)}</strong>{" "}
+                          (MVR {formatMVR(total)} at {paypal.mvrPerUsd} MVR = 1 USD).
+                        </p>
+                      </div>
+                    ) : payNow ? (
                       <div className="space-y-3">
                         <BankDetailsCard bank={bank} amount={total} />
                         <div>
@@ -408,7 +439,13 @@ export function CartCheckout({ bank }: { bank: BankDetailsProps | null }) {
                     disabled={placing}
                     className="w-full bg-brand-green hover:bg-brand-green-dark text-white font-semibold py-3 rounded-md disabled:opacity-60"
                   >
-                    {placing ? "Placing order..." : payNow ? "Place order & send slip" : "Place order"}
+                    {placing
+                      ? "Placing order..."
+                      : payMethod === "paypal"
+                        ? "Place order & pay"
+                        : payNow
+                          ? "Place order & send slip"
+                          : "Place order"}
                   </button>
                   {error && (
                     <div className="flex items-start gap-2 rounded-md bg-red-50 px-3 py-2 text-xs text-brand-red">
@@ -466,8 +503,17 @@ function Choice({
   );
 }
 
-function OrderPlaced({ placed, onRegister }: { placed: Placed; onRegister: () => void }) {
+function OrderPlaced({
+  placed,
+  paypal,
+  onRegister,
+}: {
+  placed: Placed;
+  paypal: PaypalPublicConfig | null;
+  onRegister: () => void;
+}) {
   const [copied, setCopied] = useState(false);
+  const [paidOnline, setPaidOnline] = useState(false);
   const fullLink = typeof window !== "undefined" ? `${window.location.origin}${placed.trackingUrl}` : placed.trackingUrl;
 
   async function copyLink() {
@@ -481,8 +527,32 @@ function OrderPlaced({ placed, onRegister }: { placed: Placed; onRegister: () =>
       <CheckCircle2 size={44} className="mx-auto text-brand-green" />
       <div>
         <p className="text-lg font-bold text-brand-navy">Order #{placed.orderNumber} placed!</p>
-        <p className="text-sm text-gray-500 mt-1">Thank you. We&apos;ve received your order.</p>
+        <p className="text-sm text-gray-500 mt-1">
+          {placed.payWith === "paypal" && !paidOnline
+            ? "One last step: complete your payment below."
+            : "Thank you. We've received your order."}
+        </p>
       </div>
+
+      {placed.payWith === "paypal" && paypal && (
+        <div className="rounded-lg border border-gray-200 p-4 text-left">
+          <p className="mb-3 flex items-center gap-2 text-sm font-semibold text-gray-800">
+            <PaypalMark /> Pay MVR {formatMVR(placed.total)}
+          </p>
+          <PayPalPay
+            orderId={placed.orderId}
+            token={placed.trackingToken}
+            amountMvr={placed.total}
+            config={paypal}
+            onPaid={() => setPaidOnline(true)}
+          />
+          {!paidOnline && (
+            <p className="mt-3 text-[11px] text-gray-400">
+              Not ready? You can also pay later from your tracking link below before the payment deadline.
+            </p>
+          )}
+        </div>
+      )}
 
       {placed.slip === "uploaded" && (
         <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-700">
@@ -549,5 +619,17 @@ function OrderPlaced({ placed, onRegister }: { placed: Placed; onRegister: () =>
         </p>
       )}
     </div>
+  );
+}
+
+// Small PayPal-coloured "P" badge for the payment choice.
+function PaypalMark() {
+  return (
+    <span
+      aria-hidden
+      className="inline-flex h-4 w-4 items-center justify-center rounded-sm bg-[#003087] text-[10px] font-black italic leading-none text-white"
+    >
+      P
+    </span>
   );
 }

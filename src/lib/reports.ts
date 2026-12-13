@@ -458,6 +458,11 @@ export async function getPaymentSlips(opts: { status?: string; q?: string; sourc
       paymentDeadline: s.order.paymentDeadline,
       fileName: s.fileName,
       fileUrl: `/api/orders/${s.orderId}/payment-slip/file`,
+      // Paid online: no file to preview, just PayPal's record.
+      paypal:
+        s.method === "PAYPAL"
+          ? { amount: s.paidAmount, currency: s.paidCurrency, captureId: s.paypalCaptureId, refunded: !!s.refundedAt }
+          : null,
       isImage: s.mimeType.startsWith("image/"),
       isPdf: s.mimeType === "application/pdf",
       source: src,

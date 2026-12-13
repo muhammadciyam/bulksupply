@@ -16,6 +16,7 @@ import { isSuperAdmin } from "@/lib/super-admin";
 import { normalizePhone } from "@/lib/checkout-contact";
 import { isTaxMode, orderTotal } from "@/lib/tax";
 import { getTaxSettings } from "@/lib/cached-data";
+import { PaypalError, refundPaypalCapture } from "@/lib/paypal";
 import { StockStatus, OrderStatus, Role, AccountStatus, Prisma } from "@prisma/client";
 import {
   isStaffRole,
@@ -728,6 +729,41 @@ export async function rejectPaymentSlip(orderId: string, reason: string) {
   revalidatePath("/account/orders");
 }
 
+// Gives a PayPal payment back to the customer. Returns errors instead of throwing
+// (production hides thrown messages). The order itself is left for staff to cancel.
+export async function refundPaypalPayment(orderId: string): Promise<{ error?: string; ok?: string }> {
+  const session = await auth();
+  if (!session?.user || session.user.role !== "ADMIN") return { error: "Only admins can refund payments." };
+
+  const slip = await prisma.paymentSlip.findUnique({ where: { orderId } });
+  if (!slip || slip.method !== "PAYPAL" || !slip.paypalCaptureId) return { error: "This order has no PayPal payment." };
+  if (slip.refundedAt) return { ok: "Already refunded." };
+
+  try {
+    const refund = await refundPaypalCapture(slip.paypalCaptureId);
+    if (refund.status !== "COMPLETED" && refund.status !== "PENDING") {
+      return { error: `PayPal did not accept the refund (status ${refund.status}).` };
+    }
+  } catch (e) {
+    console.error("PayPal refund failed", e);
+    return { error: e instanceof PaypalError ? `PayPal: ${e.message}` : "Could not reach PayPal. Try again." };
+  }
+
+  const now = new Date();
+  await prisma.paymentSlip.update({
+    where: { orderId },
+    data: {
+      refundedAt: now,
+      status: "REJECTED",
+      rejectionReason: `Refunded via PayPal by ${session.user.name} on ${now.toISOString().slice(0, 10)}`,
+    },
+  });
+  revalidatePath(`/admin/orders/${orderId}`);
+  revalidatePath("/admin/payments");
+  revalidatePath("/account/orders");
+  return { ok: "Refunded. The money goes back to the customer's PayPal / card." };
+}
+
 export async function generateInvoice(orderId: string) {
   const session = await requireAdmin();
   const role = session.user.role as StaffRole;
@@ -774,6 +810,23 @@ export async function updateAppSettings(paymentDeadlineDays: number) {
     update: { paymentDeadlineDays },
   });
   revalidatePath("/admin/settings");
+}
+
+// MVR per 1 USD used to charge PayPal payments. Returns errors (production hides thrown ones).
+export async function updatePaypalRate(mvrPerUsd: number): Promise<{ error?: string }> {
+  const session = await auth();
+  if (!session?.user || session.user.role !== "ADMIN") return { error: "Only admins can change settings." };
+  if (!Number.isFinite(mvrPerUsd) || mvrPerUsd < 1 || mvrPerUsd > 100) {
+    return { error: "Enter how many MVR make 1 USD, e.g. 15.42." };
+  }
+  const paypalMvrPerUsd = Math.round(mvrPerUsd * 10000) / 10000;
+  await prisma.appSettings.upsert({
+    where: { id: "singleton" },
+    create: { id: "singleton", paypalMvrPerUsd },
+    update: { paypalMvrPerUsd },
+  });
+  revalidatePath("/admin/settings");
+  return {};
 }
 
 export async function updateGstPercent(gstPercent: number) {

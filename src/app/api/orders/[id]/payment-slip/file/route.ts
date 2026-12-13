@@ -15,7 +15,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     where: { id },
     include: { paymentSlip: true },
   });
-  if (!order || !order.paymentSlip) {
+  // PayPal payments have no file.
+  if (!order || !order.paymentSlip || !order.paymentSlip.filePath) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 

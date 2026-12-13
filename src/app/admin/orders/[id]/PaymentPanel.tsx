@@ -14,6 +14,11 @@ type Slip = {
   verifiedAt: string | null;
   verifiedBy: string | null;
   rejectionReason: string | null;
+  method: string; // "BANK_SLIP" | "PAYPAL"
+  paidAmount: number | null;
+  paidCurrency: string | null;
+  paypalCaptureId: string | null;
+  refundedAt: string | null;
 };
 
 type InvoiceInfo = {
@@ -37,6 +42,7 @@ export function PaymentPanel({
   onVerify,
   onReject,
   onGenerate,
+  onRefund,
 }: {
   orderId: string;
   slip: Slip | null;
@@ -46,6 +52,7 @@ export function PaymentPanel({
   onVerify: (orderId: string) => Promise<void>;
   onReject: (orderId: string, reason: string) => Promise<void>;
   onGenerate: (orderId: string) => Promise<void>;
+  onRefund: (orderId: string) => Promise<{ error?: string; ok?: string }>;
 }) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -56,6 +63,23 @@ export function PaymentPanel({
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [fileChooserKey, setFileChooserKey] = useState(0);
+  const [refundMsg, setRefundMsg] = useState("");
+  const isPaypal = slip?.method === "PAYPAL";
+  // A live PayPal payment can't be swapped for an uploaded slip.
+  const paypalHolds = isPaypal && !slip?.refundedAt && slip?.status !== "REJECTED";
+
+  function handleRefund() {
+    if (!confirm("Refund this PayPal payment in full? The money goes back to the customer.")) return;
+    setError("");
+    startTransition(async () => {
+      const res = await onRefund(orderId);
+      if (res.error) setError(res.error);
+      else {
+        setRefundMsg(res.ok ?? "Refunded.");
+        router.refresh();
+      }
+    });
+  }
 
   function handleVerify() {
     setError("");
@@ -131,17 +155,45 @@ export function PaymentPanel({
         ) : (
           <div className="space-y-3">
             <div className="flex items-center gap-3 flex-wrap">
-              <Link
-                href={`/api/orders/${orderId}/payment-slip/file`}
-                target="_blank"
-                className="flex items-center gap-1.5 text-sm text-brand-green font-medium hover:underline"
-              >
-                <FileText size={15} /> {slip.fileName}
-              </Link>
+              {isPaypal ? (
+                <span className="flex items-center gap-1.5 text-sm font-medium text-[#003087]">
+                  <span className="inline-flex h-4 w-4 items-center justify-center rounded-sm bg-[#003087] text-[10px] font-black italic text-white">
+                    P
+                  </span>
+                  Paid with PayPal · {slip.paidCurrency} {slip.paidAmount?.toFixed(2)}
+                </span>
+              ) : (
+                <Link
+                  href={`/api/orders/${orderId}/payment-slip/file`}
+                  target="_blank"
+                  className="flex items-center gap-1.5 text-sm text-brand-green font-medium hover:underline"
+                >
+                  <FileText size={15} /> {slip.fileName}
+                </Link>
+              )}
               <span className={`text-[10px] font-bold px-2 py-1 rounded ${STATUS_BADGE[slip.status]}`}>
                 {slip.status}
               </span>
             </div>
+            {isPaypal && slip.paypalCaptureId && (
+              <p className="text-xs text-gray-500">
+                PayPal capture ID <span className="font-mono text-gray-700">{slip.paypalCaptureId}</span>
+                {slip.refundedAt && <span className="ml-2 font-semibold text-amber-700">Refunded</span>}
+              </p>
+            )}
+            {isPaypal && slip.status === "PENDING" && slip.rejectionReason && (
+              <p className="text-xs text-amber-700 bg-amber-50 rounded px-3 py-2">{slip.rejectionReason}</p>
+            )}
+            {canGenerate && paypalHolds && slip.status === "VERIFIED" && (
+              <button
+                onClick={handleRefund}
+                disabled={pending}
+                className="flex items-center gap-1.5 border border-red-200 text-brand-red text-xs font-semibold px-3 py-1.5 rounded hover:bg-red-50 disabled:opacity-60"
+              >
+                <X size={14} /> {pending ? "Refunding..." : "Refund on PayPal"}
+              </button>
+            )}
+            {refundMsg && <p className="text-xs text-brand-green">{refundMsg}</p>}
             {slip.status === "REJECTED" && slip.rejectionReason && (
               <p className="text-xs text-brand-red bg-red-50 rounded px-3 py-2">
                 Rejected: {slip.rejectionReason}
@@ -194,7 +246,7 @@ export function PaymentPanel({
           </div>
         )}
 
-        {canVerify && !invoice && (
+        {canVerify && !invoice && !paypalHolds && (
           <div className="mt-4 pt-4 border-t border-gray-100 space-y-2">
             <p className="text-xs font-medium text-gray-600">
               {slip ? "Replace with your own upload" : "Or upload it yourself"}

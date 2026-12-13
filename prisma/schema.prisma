@@ -309,6 +309,13 @@ model PaymentSlip {
   verifiedAt      DateTime?
   verifiedBy      String?
   rejectionReason String?
+  // "BANK_SLIP" (an uploaded transfer slip) or "PAYPAL" (paid online; no file).
+  method          String            @default("BANK_SLIP")
+  paypalOrderId   String?
+  paypalCaptureId String?           @unique
+  paidAmount      Float? // what PayPal actually charged, in paidCurrency
+  paidCurrency    String?
+  refundedAt      DateTime?
 }
 
 model Notification {
@@ -339,6 +346,8 @@ model AppSettings {
   bankName            String?
   bankAccountName     String?
   bankAccountNumber   String?
+  // PayPal can't charge in MVR, so online payments are converted to USD at this rate.
+  paypalMvrPerUsd     Float   @default(15.42)
 }
 
 model BannerImage {

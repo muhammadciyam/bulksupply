@@ -3,6 +3,8 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { SettingsForm } from "./SettingsForm";
 import { GstSettingsForm } from "./GstSettingsForm";
+import { PaypalSettingsForm } from "./PaypalSettingsForm";
+import { paypalConfigured } from "@/lib/paypal";
 import { BusinessDetailsForm } from "./BusinessDetailsForm";
 import { ThemeSettingsForm } from "./ThemeSettingsForm";
 import { BannerImageForm } from "./BannerImageForm";
@@ -55,6 +57,18 @@ export default async function AdminSettingsPage() {
             bankAccountName: settings.bankAccountName,
             bankAccountNumber: settings.bankAccountNumber,
           }}
+        />
+      </div>
+
+      <div className="bg-white border border-gray-200 rounded-lg p-6">
+        <h2 className="text-sm font-semibold text-gray-700 mb-1">PayPal &amp; Card Payments</h2>
+        <p className="text-xs text-gray-500 mb-4">
+          PayPal can&apos;t charge in MVR, so online payments are converted to US dollars at this rate. Paid orders are
+          verified automatically.
+        </p>
+        <PaypalSettingsForm
+          initialRate={settings.paypalMvrPerUsd}
+          status={{ configured: paypalConfigured(), live: process.env.PAYPAL_ENV === "live" }}
         />
       </div>
 

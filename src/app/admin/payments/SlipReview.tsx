@@ -87,7 +87,9 @@ export function SlipReview({ rows, canAct }: { rows: SlipRow[]; canAct: boolean 
               className="flex w-full flex-col gap-3 px-4 py-3 text-left hover:bg-gray-50 sm:flex-row sm:items-center"
             >
               <span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md border border-gray-200 bg-gray-50">
-                {r.isImage ? (
+                {r.paypal ? (
+                  <span className="text-lg font-black italic text-[#003087]">P</span>
+                ) : r.isImage ? (
                   // Plain <img>: the slip route needs the session cookie, which next/image's optimizer doesn't send.
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={r.fileUrl} alt={r.fileName} loading="lazy" className="h-full w-full object-cover" />
@@ -100,7 +102,7 @@ export function SlipReview({ rows, canAct }: { rows: SlipRow[]; canAct: boolean 
                 <span className="flex flex-wrap items-center gap-1.5">
                   <span className="font-semibold text-gray-800">#{r.orderNumber}</span>
                   <span className={`rounded px-2 py-0.5 text-[10px] font-bold ${STATUS_BADGE[r.status]}`}>{r.status}</span>
-                  <SourceBadge source={r.source} />
+                  <SourceBadge source={r.source} paypal={!!r.paypal} />
                   {r.attempt > 1 && (
                     <span className="rounded bg-purple-50 px-2 py-0.5 text-[10px] font-semibold text-purple-700">
                       {ordinal(r.attempt)} upload
@@ -158,7 +160,14 @@ export function SlipReview({ rows, canAct }: { rows: SlipRow[]; canAct: boolean 
   );
 }
 
-function SourceBadge({ source }: { source: SlipRow["source"] }) {
+function SourceBadge({ source, paypal }: { source: SlipRow["source"]; paypal?: boolean }) {
+  if (paypal) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded bg-[#003087]/10 px-2 py-0.5 text-[10px] font-semibold text-[#003087]">
+        PayPal
+      </span>
+    );
+  }
   return source === "customer" ? (
     <span className="inline-flex items-center gap-1 rounded bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700">
       <User size={10} /> Customer upload
@@ -256,19 +265,30 @@ function ReviewModal({
                   </IconBtn>
                 </>
               )}
-              <a
-                href={r.fileUrl}
-                target="_blank"
-                rel="noreferrer"
-                title="Open in new tab"
-                className="flex h-8 w-8 items-center justify-center rounded hover:bg-white/10"
-              >
-                <ExternalLink size={16} />
-              </a>
+              {!r.paypal && (
+                <a
+                  href={r.fileUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  title="Open in new tab"
+                  className="flex h-8 w-8 items-center justify-center rounded hover:bg-white/10"
+                >
+                  <ExternalLink size={16} />
+                </a>
+              )}
             </div>
           </div>
           <div className={`flex-1 ${zoomed ? "overflow-auto" : "flex items-center justify-center overflow-hidden"} p-3`}>
-            {r.isImage && !imgFailed ? (
+            {r.paypal ? (
+              <div className="space-y-1 rounded-lg bg-white/10 px-6 py-5 text-center text-white">
+                <p className="text-2xl font-black italic">PayPal</p>
+                <p className="text-lg font-semibold">
+                  {r.paypal.currency} {r.paypal.amount?.toFixed(2)}
+                </p>
+                <p className="text-xs text-white/70">Capture ID {r.paypal.captureId}</p>
+                {r.paypal.refunded && <p className="text-xs font-semibold text-amber-300">Refunded</p>}
+              </div>
+            ) : r.isImage && !imgFailed ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={r.fileUrl}
@@ -346,7 +366,7 @@ function ReviewModal({
                 )}
               </Row>
               <Row label="Source">
-                <SourceBadge source={r.source} />
+                <SourceBadge source={r.source} paypal={!!r.paypal} />
                 {r.attempt > 1 && <span className="ml-1 text-xs text-purple-700">{ordinal(r.attempt)} upload</span>}
               </Row>
               {deadline && r.status === "PENDING" && <Row label="Pay by">{deadline}</Row>}

@@ -38,6 +38,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     );
   }
 
+  // An online payment is PayPal's record of the money: never overwrite it with a file.
+  if (order.paymentSlip?.method === "PAYPAL" && !order.paymentSlip.refundedAt && order.paymentSlip.status !== "REJECTED") {
+    return NextResponse.json({ error: "This order was paid with PayPal." }, { status: 400 });
+  }
+
   if (!isStaffUploader && order.paymentSlip?.status === "VERIFIED") {
     return NextResponse.json({ error: "Payment for this order is already verified" }, { status: 400 });
   }
@@ -56,7 +61,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   const filePath = `${order.id}.${ext}`;
 
-  if (order.paymentSlip && order.paymentSlip.filePath !== filePath) {
+  if (order.paymentSlip?.filePath && order.paymentSlip.filePath !== filePath) {
     await removeFromBucket(PAYMENT_SLIP_BUCKET, order.paymentSlip.filePath);
   }
 
@@ -92,6 +97,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       fileName: file.name,
       mimeType: file.type,
       uploadedAt: now,
+      // A bank slip replacing a refunded / rejected PayPal attempt.
+      method: "BANK_SLIP",
+      paypalOrderId: null,
+      paypalCaptureId: null,
+      paidAmount: null,
+      paidCurrency: null,
+      refundedAt: null,
       ...slipStatus,
     },
   });

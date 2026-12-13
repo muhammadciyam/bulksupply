@@ -4,6 +4,9 @@ import Image from "next/image";
 import { CheckCircle2, Circle, XCircle, Truck, Store, Clock, FileText, Download } from "lucide-react";
 import { Header } from "@/components/Header";
 import { BankDetailsCard } from "@/components/BankDetailsCard";
+import { PayOnlineCard } from "@/components/PayOnlineCard";
+import { getPaypalPublicConfig } from "@/lib/paypal";
+import { orderTotal } from "@/lib/tax";
 import { PaymentSlipUpload } from "@/app/account/orders/PaymentSlipUpload";
 import { prisma } from "@/lib/prisma";
 import { tokenMatches } from "@/lib/checkout-contact";
@@ -66,7 +69,9 @@ export default async function TrackOrderPage({
   const currentStep = ORDER_STEPS.findIndex((s) => s.key === order.status);
   const reached = new Set(order.history.map((h) => h.status));
   const awaitingPayment = order.status === "PAYMENT_PROCESSING" && order.paymentSlip?.status !== "VERIFIED";
-  const bank = awaitingPayment ? await getBankDetails() : null;
+  const [bank, paypal] = awaitingPayment ? await Promise.all([getBankDetails(), getPaypalPublicConfig()]) : [null, null];
+  // A slip waiting for review (or a PayPal payment being checked) means nothing more to pay for now.
+  const canPayOnline = !!paypal && order.paymentSlip?.status !== "PENDING";
 
   // Invoices: this order's after an email check, all of a phone's after a phone check.
   const invoiceUnlocked = !!order.invoice && (await canViewInvoice(order));
@@ -141,9 +146,16 @@ export default async function TrackOrderPage({
                 <>
                   {!order.paymentSlip && order.paymentDeadline && (
                     <p className="flex items-center gap-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-700">
-                      <Clock size={14} /> Please upload your slip by {formatDate(order.paymentDeadline)}, or the order will be
-                      cancelled.
+                      <Clock size={14} /> Please pay by {formatDate(order.paymentDeadline)}, or the order will be cancelled.
                     </p>
+                  )}
+                  {canPayOnline && (
+                    <>
+                      <PayOnlineCard orderId={order.id} token={t} amountMvr={orderTotal(order)} config={paypal!} />
+                      <p className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wide text-gray-400">
+                        <span className="h-px flex-1 bg-gray-200" /> or pay by bank transfer <span className="h-px flex-1 bg-gray-200" />
+                      </p>
+                    </>
                   )}
                   {order.paymentSlip?.status !== "PENDING" && (
                     <BankDetailsCard bank={bank} amount={total} reference={`Order ${order.orderNumber}`} />
@@ -164,7 +176,8 @@ export default async function TrackOrderPage({
                 </>
               ) : order.paymentSlip?.status === "VERIFIED" ? (
                 <p className="flex items-center gap-2 text-sm text-brand-green">
-                  <CheckCircle2 size={16} /> Payment received and verified. Thank you!
+                  <CheckCircle2 size={16} />{" "}
+                  {order.paymentSlip.method === "PAYPAL" ? "Paid online with PayPal. Thank you!" : "Payment received and verified. Thank you!"}
                 </p>
               ) : (
                 <p className="text-sm text-gray-500">

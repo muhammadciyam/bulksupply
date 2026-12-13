@@ -5,6 +5,8 @@ import Link from "next/link";
 import { Check, FileDown } from "lucide-react";
 import { ORDER_STEPS, ORDER_STATUS_LABEL, formatDate, formatMVR } from "@/lib/format";
 import { PaymentSlipUpload } from "./PaymentSlipUpload";
+import { PayOnlineCard } from "@/components/PayOnlineCard";
+import type { PaypalPublicConfig } from "@/components/PayPalPay";
 
 type OrderItem = {
   id: string;
@@ -18,6 +20,7 @@ type OrderItem = {
 
 type Order = {
   id: string;
+  total: number; // amount due, tax included
   orderNumber: string;
   status: string;
   deliveryMethod: string;
@@ -32,6 +35,7 @@ type Order = {
     fileName: string;
     status: "PENDING" | "VERIFIED" | "REJECTED";
     rejectionReason: string | null;
+    method: string;
   } | null;
 };
 
@@ -48,7 +52,7 @@ const STATUS_PILL: Record<string, string> = {
   CANCELLED: "bg-red-100 text-red-700",
 };
 
-export function OrdersView({ orders }: { orders: Order[] }) {
+export function OrdersView({ orders, paypal }: { orders: Order[]; paypal: PaypalPublicConfig | null }) {
   const [selectedId, setSelectedId] = useState(orders[0]?.id ?? null);
   const [page, setPage] = useState(1);
 
@@ -208,11 +212,24 @@ export function OrdersView({ orders }: { orders: Order[] }) {
             </table>
           </div>
 
-          {selected.status === "PAYMENT_PROCESSING" && (
+          {selected.status === "PAYMENT_PROCESSING" && paypal && (!selected.paymentSlip || selected.paymentSlip.status === "REJECTED") && (
+            <PayOnlineCard key={selected.id} orderId={selected.id} amountMvr={selected.total} config={paypal} />
+          )}
+
+          {selected.status === "PAYMENT_PROCESSING" && selected.paymentSlip?.method !== "PAYPAL" && (
             <div>
-              <p className="text-sm font-semibold text-gray-600 mb-2">Payment Slip</p>
+              <p className="text-sm font-semibold text-gray-600 mb-2">{paypal ? "Or upload a bank transfer slip" : "Payment Slip"}</p>
               <PaymentSlipUpload orderId={selected.id} slip={selected.paymentSlip} />
             </div>
+          )}
+          {selected.paymentSlip?.method === "PAYPAL" && (
+            <p className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+              {selected.paymentSlip.status === "VERIFIED"
+                ? `Paid online with PayPal (${selected.paymentSlip.fileName.replace(/^PayPal /, "")}).`
+                : selected.paymentSlip.status === "PENDING"
+                  ? "PayPal payment received. Our team is confirming it."
+                  : `PayPal payment not accepted: ${selected.paymentSlip.rejectionReason ?? ""}`}
+            </p>
           )}
 
           {selected.invoice && (

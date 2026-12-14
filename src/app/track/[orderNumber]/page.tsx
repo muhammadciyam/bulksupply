@@ -151,9 +151,9 @@ export default async function TrackOrderPage({
                   )}
                   {canPayOnline && (
                     <>
-                      <PayOnlineCard orderId={order.id} token={t} amountMvr={orderTotal(order)} config={paypal!} />
+                      <PayOnlineCard orderId={order.id} orderNumber={order.orderNumber} token={t} amountMvr={orderTotal(order)} config={paypal!} />
                       <p className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wide text-gray-400">
-                        <span className="h-px flex-1 bg-gray-200" /> or pay by bank transfer <span className="h-px flex-1 bg-gray-200" />
+                        <span className="h-px flex-1 bg-gray-200" /> {paypal!.mode === "link" ? "then upload the receipt below, or pay by bank transfer" : "or pay by bank transfer"} <span className="h-px flex-1 bg-gray-200" />
                       </p>
                     </>
                   )}

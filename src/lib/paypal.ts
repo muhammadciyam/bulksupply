@@ -1,5 +1,6 @@
 import { prisma } from "./prisma";
 import { orderTotal } from "./tax";
+import type { PaypalPublicConfig } from "./paypal-config";
 
 // PayPal Orders v2 over REST, server side only (the secret never reaches the browser).
 // Env: PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET, PAYPAL_ENV = "sandbox" (default) | "live".
@@ -15,10 +16,17 @@ function apiBase() {
   return process.env.PAYPAL_ENV === "live" ? "https://api-m.paypal.com" : "https://api-m.sandbox.paypal.com";
 }
 
-// What the browser needs to show the PayPal buttons, or null when PayPal is off.
-export async function getPaypalPublicConfig(): Promise<{ clientId: string; mvrPerUsd: number } | null> {
-  if (!paypalConfigured()) return null;
-  return { clientId: process.env.PAYPAL_CLIENT_ID!, mvrPerUsd: await getMvrPerUsd() };
+// What the browser needs to offer PayPal, or null when PayPal is off: the full
+// integration when API keys are set, else a PayPal.me link when a name is saved.
+export async function getPaypalPublicConfig(): Promise<PaypalPublicConfig | null> {
+  const s = await prisma.appSettings.findUnique({
+    where: { id: "singleton" },
+    select: { paypalMvrPerUsd: true, paypalMeName: true },
+  });
+  const mvrPerUsd = s?.paypalMvrPerUsd && s.paypalMvrPerUsd > 0 ? s.paypalMvrPerUsd : 15.42;
+  if (paypalConfigured()) return { mode: "api", clientId: process.env.PAYPAL_CLIENT_ID!, mvrPerUsd };
+  if (s?.paypalMeName) return { mode: "link", meName: s.paypalMeName, mvrPerUsd };
+  return null;
 }
 
 export async function getMvrPerUsd(): Promise<number> {

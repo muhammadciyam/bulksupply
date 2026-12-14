@@ -68,6 +68,7 @@ export default async function AdminSettingsPage() {
         </p>
         <PaypalSettingsForm
           initialRate={settings.paypalMvrPerUsd}
+          initialMeName={settings.paypalMeName}
           status={{ configured: paypalConfigured(), live: process.env.PAYPAL_ENV === "live" }}
         />
       </div>

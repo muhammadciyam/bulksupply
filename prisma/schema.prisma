@@ -348,6 +348,8 @@ model AppSettings {
   bankAccountNumber   String?
   // PayPal can't charge in MVR, so online payments are converted to USD at this rate.
   paypalMvrPerUsd     Float   @default(15.42)
+  // PayPal.me username: without API keys, customers pay at paypal.me/<name> and upload the receipt.
+  paypalMeName        String?
 }
 
 model BannerImage {

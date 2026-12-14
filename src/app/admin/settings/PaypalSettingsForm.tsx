@@ -5,12 +5,16 @@ import { updatePaypalRate } from "../actions";
 
 export function PaypalSettingsForm({
   initialRate,
+  initialMeName,
   status,
 }: {
   initialRate: number;
+  initialMeName: string | null;
   status: { configured: boolean; live: boolean };
 }) {
   const [rate, setRate] = useState(String(initialRate));
+  const [meName, setMeName] = useState(initialMeName ?? "");
+  const [savedMe, setSavedMe] = useState(initialMeName ?? "");
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
@@ -22,9 +26,12 @@ export function PaypalSettingsForm({
     setError("");
     setSaved(false);
     startTransition(async () => {
-      const res = await updatePaypalRate(Number(rate));
+      const res = await updatePaypalRate(Number(rate), meName);
       if (res.error) setError(res.error);
-      else setSaved(true);
+      else {
+        setSaved(true);
+        setSavedMe(meName.trim());
+      }
     });
   }
 
@@ -40,11 +47,30 @@ export function PaypalSettingsForm({
         }`}
       >
         {!status.configured
-          ? "Not connected. Add PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET to the server settings to show PayPal at checkout."
+          ? savedMe
+            ? "On (PayPal.me link): customers pay at your PayPal.me page and upload the receipt for you to check."
+            : "Off. Enter your PayPal.me name below to turn it on, or add PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET for automatic payments."
           : status.live
             ? "Connected (live): customers can pay with PayPal or card."
             : "Connected in sandbox (test) mode: payments are not real. Set PAYPAL_ENV=live with live keys to take real payments."}
       </p>
+      {!status.configured && (
+        <div>
+          <label className="block text-xs text-gray-500 mb-1">PayPal.me name</label>
+          <div className="flex items-center rounded border border-gray-300 bg-gray-50 text-sm">
+            <span className="pl-3 text-gray-400">paypal.me/</span>
+            <input
+              value={meName}
+              onChange={(e) => setMeName(e.target.value)}
+              placeholder="yourname"
+              className="w-full bg-transparent px-1 py-2 outline-none"
+            />
+          </div>
+          <p className="mt-1 text-[11px] text-gray-400">
+            Create one free at paypal.me. Leave empty to hide PayPal at checkout.
+          </p>
+        </div>
+      )}
       <div>
         <label className="block text-xs text-gray-500 mb-1">MVR per 1 USD</label>
         <input

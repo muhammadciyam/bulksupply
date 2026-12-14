@@ -213,12 +213,12 @@ export function OrdersView({ orders, paypal }: { orders: Order[]; paypal: Paypal
           </div>
 
           {selected.status === "PAYMENT_PROCESSING" && paypal && (!selected.paymentSlip || selected.paymentSlip.status === "REJECTED") && (
-            <PayOnlineCard key={selected.id} orderId={selected.id} amountMvr={selected.total} config={paypal} />
+            <PayOnlineCard key={selected.id} orderId={selected.id} orderNumber={selected.orderNumber} amountMvr={selected.total} config={paypal} />
           )}
 
           {selected.status === "PAYMENT_PROCESSING" && selected.paymentSlip?.method !== "PAYPAL" && (
             <div>
-              <p className="text-sm font-semibold text-gray-600 mb-2">{paypal ? "Or upload a bank transfer slip" : "Payment Slip"}</p>
+              <p className="text-sm font-semibold text-gray-600 mb-2">{!paypal ? "Payment Slip" : paypal.mode === "link" ? "Upload your PayPal receipt or bank slip" : "Or upload a bank transfer slip"}</p>
               <PaymentSlipUpload orderId={selected.id} slip={selected.paymentSlip} />
             </div>
           )}

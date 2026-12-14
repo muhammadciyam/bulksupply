@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, Loader2, ShieldCheck } from "lucide-react";
+import { CheckCircle2, ExternalLink, Loader2, ShieldCheck } from "lucide-react";
 import { formatMVR } from "@/lib/format";
+import { paypalMeUrl, usdEstimate, type PaypalPublicConfig } from "@/lib/paypal-config";
 
-export type PaypalPublicConfig = { clientId: string; mvrPerUsd: number };
+export { usdEstimate, type PaypalPublicConfig };
 
 // Minimal typing for the parts of the PayPal JS SDK used here.
 type PaypalButtons = {
@@ -48,25 +49,74 @@ function loadSdk(clientId: string): Promise<PaypalSdk> {
   return sdkPromise;
 }
 
-export function usdEstimate(mvr: number, mvrPerUsd: number) {
-  return Math.round((mvr / mvrPerUsd) * 100) / 100;
+type PayProps = {
+  orderId: string;
+  orderNumber?: string;
+  token?: string | null;
+  amountMvr: number;
+  config: PaypalPublicConfig;
+  onPaid?: (status: "paid" | "review") => void;
+};
+
+// Pay one order with PayPal: buttons with automatic confirmation when the shop
+// has API keys, otherwise a PayPal.me link and a receipt upload.
+export function PayPalPay(props: PayProps) {
+  const { config } = props;
+  return config.mode === "api" ? <PayPalButtons {...props} config={config} /> : <PayPalMeLink {...props} config={config} />;
+}
+
+function AmountBox({ amountMvr, mvrPerUsd }: { amountMvr: number; mvrPerUsd: number }) {
+  return (
+    <div className="flex flex-wrap items-baseline justify-between gap-2 rounded-lg bg-gray-50 px-3 py-2 text-sm">
+      <span className="text-gray-600">MVR {formatMVR(amountMvr)} is charged as</span>
+      <span className="font-bold text-brand-navy">USD {usdEstimate(amountMvr, mvrPerUsd).toFixed(2)}</span>
+      <span className="w-full text-[11px] text-gray-400">
+        PayPal can&apos;t charge in MVR, so we convert at {mvrPerUsd} MVR = 1 USD.
+      </span>
+    </div>
+  );
+}
+
+// No API keys: send the customer to the shop's PayPal.me page with the amount filled in.
+function PayPalMeLink({
+  orderNumber,
+  amountMvr,
+  config,
+}: PayProps & { config: Extract<PaypalPublicConfig, { mode: "link" }> }) {
+  const usd = usdEstimate(amountMvr, config.mvrPerUsd);
+  return (
+    <div className="space-y-2">
+      <AmountBox amountMvr={amountMvr} mvrPerUsd={config.mvrPerUsd} />
+      <a
+        href={paypalMeUrl(config.meName, usd)}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="flex w-full items-center justify-center gap-2 rounded-full bg-[#ffc439] px-4 py-3 text-sm font-bold text-[#003087] shadow-sm hover:brightness-95"
+      >
+        Pay USD {usd.toFixed(2)} with <span className="italic">PayPal</span> <ExternalLink size={14} />
+      </a>
+      <ol className="list-decimal space-y-0.5 pl-5 text-xs text-gray-600">
+        <li>Pay on PayPal with your PayPal account or a debit / credit card.</li>
+        {orderNumber && (
+          <li>
+            In the PayPal note, write <strong>Order #{orderNumber}</strong>.
+          </li>
+        )}
+        <li>Take a screenshot of the PayPal receipt and upload it as your payment slip. We confirm it shortly.</li>
+      </ol>
+    </div>
+  );
 }
 
 // PayPal / card buttons for one order. The server creates and captures the
 // payment, checks the amount and marks the order paid.
-export function PayPalPay({
+function PayPalButtons({
   orderId,
   token,
   amountMvr,
   config,
   onPaid,
-}: {
-  orderId: string;
-  token?: string | null;
-  amountMvr: number;
-  config: PaypalPublicConfig;
-  onPaid?: (status: "paid" | "review") => void;
-}) {
+}: PayProps & { config: Extract<PaypalPublicConfig, { mode: "api" }> }) {
   const box = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -137,8 +187,6 @@ export function PayPalPay({
     };
   }, [config.clientId, orderId, token]);
 
-  const usd = usdEstimate(amountMvr, config.mvrPerUsd);
-
   if (done) {
     return done === "paid" ? (
       <p className="flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-3 text-sm font-medium text-emerald-700">
@@ -153,15 +201,7 @@ export function PayPalPay({
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-baseline justify-between gap-2 rounded-lg bg-gray-50 px-3 py-2 text-sm">
-        <span className="text-gray-600">
-          MVR {formatMVR(amountMvr)} is charged as
-        </span>
-        <span className="font-bold text-brand-navy">USD {usd.toFixed(2)}</span>
-        <span className="w-full text-[11px] text-gray-400">
-          PayPal can&apos;t charge in MVR, so we convert at {config.mvrPerUsd} MVR = 1 USD.
-        </span>
-      </div>
+      <AmountBox amountMvr={amountMvr} mvrPerUsd={config.mvrPerUsd} />
       <div className="relative min-h-[3rem]">
         {(loading || busy) && (
           <div className="absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-lg bg-white/80 text-sm text-gray-500">

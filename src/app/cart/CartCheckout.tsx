@@ -336,7 +336,7 @@ export function CartCheckout({ bank, paypal }: { bank: BankDetailsProps | null; 
                           onSelect={() => setPayMethod("paypal")}
                           icon={<PaypalMark />}
                           title="PayPal or card"
-                          hint="Pay online, confirmed instantly"
+                          hint={paypal.mode === "api" ? "Pay online, confirmed instantly" : "Pay online, then upload the receipt"}
                         />
                       )}
                       <Choice
@@ -351,7 +351,9 @@ export function CartCheckout({ bank, paypal }: { bank: BankDetailsProps | null; 
                       <div className="rounded-md bg-[#ffc439]/15 px-3 py-2.5 text-xs text-gray-700 space-y-1">
                         <p>
                           After you place the order, pay securely with your <strong>PayPal account or any debit / credit card</strong>.
-                          Your order is confirmed as soon as the payment goes through.
+                          {paypal.mode === "api"
+                            ? " Your order is confirmed as soon as the payment goes through."
+                            : " Then upload a screenshot of the PayPal receipt from your tracking link."}
                         </p>
                         <p className="text-gray-500">
                           About <strong className="text-gray-800">USD {usdEstimate(total, paypal.mvrPerUsd).toFixed(2)}</strong>{" "}
@@ -541,15 +543,25 @@ function OrderPlaced({
           </p>
           <PayPalPay
             orderId={placed.orderId}
+            orderNumber={placed.orderNumber}
             token={placed.trackingToken}
             amountMvr={placed.total}
             config={paypal}
             onPaid={() => setPaidOnline(true)}
           />
-          {!paidOnline && (
-            <p className="mt-3 text-[11px] text-gray-400">
-              Not ready? You can also pay later from your tracking link below before the payment deadline.
-            </p>
+          {paypal.mode === "link" ? (
+            <a
+              href={placed.trackingUrl}
+              className="mt-3 inline-block rounded-md bg-brand-green px-4 py-2 text-sm font-semibold text-white hover:bg-brand-green-dark"
+            >
+              Paid? Upload your PayPal receipt
+            </a>
+          ) : (
+            !paidOnline && (
+              <p className="mt-3 text-[11px] text-gray-400">
+                Not ready? You can also pay later from your tracking link below before the payment deadline.
+              </p>
+            )
           )}
         </div>
       )}

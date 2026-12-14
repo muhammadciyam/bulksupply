@@ -17,6 +17,7 @@ import { normalizePhone } from "@/lib/checkout-contact";
 import { isTaxMode, orderTotal } from "@/lib/tax";
 import { getTaxSettings } from "@/lib/cached-data";
 import { PaypalError, refundPaypalCapture } from "@/lib/paypal";
+import { parsePaypalMeName } from "@/lib/paypal-config";
 import { StockStatus, OrderStatus, Role, AccountStatus, Prisma } from "@prisma/client";
 import {
   isStaffRole,
@@ -813,17 +814,23 @@ export async function updateAppSettings(paymentDeadlineDays: number) {
 }
 
 // MVR per 1 USD used to charge PayPal payments. Returns errors (production hides thrown ones).
-export async function updatePaypalRate(mvrPerUsd: number): Promise<{ error?: string }> {
+// Also saves the PayPal.me username (empty = turn the PayPal.me option off).
+export async function updatePaypalRate(mvrPerUsd: number, meNameInput = ""): Promise<{ error?: string }> {
   const session = await auth();
   if (!session?.user || session.user.role !== "ADMIN") return { error: "Only admins can change settings." };
   if (!Number.isFinite(mvrPerUsd) || mvrPerUsd < 1 || mvrPerUsd > 100) {
     return { error: "Enter how many MVR make 1 USD, e.g. 15.42." };
   }
+  let paypalMeName: string | null = null;
+  if (meNameInput.trim()) {
+    paypalMeName = parsePaypalMeName(meNameInput);
+    if (!paypalMeName) return { error: "Enter your PayPal.me name, e.g. bulksupply (letters and numbers only)." };
+  }
   const paypalMvrPerUsd = Math.round(mvrPerUsd * 10000) / 10000;
   await prisma.appSettings.upsert({
     where: { id: "singleton" },
-    create: { id: "singleton", paypalMvrPerUsd },
-    update: { paypalMvrPerUsd },
+    create: { id: "singleton", paypalMvrPerUsd, paypalMeName },
+    update: { paypalMvrPerUsd, paypalMeName },
   });
   revalidatePath("/admin/settings");
   return {};

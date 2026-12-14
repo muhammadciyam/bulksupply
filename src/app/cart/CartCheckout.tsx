@@ -322,7 +322,7 @@ export function CartCheckout({ bank, paypal }: { bank: BankDetailsProps | null; 
                     <h2 className="flex items-center gap-2 text-sm font-semibold text-gray-800 mb-3">
                       <CreditCard size={16} className="text-brand-green" /> Payment
                     </h2>
-                    <div className={`grid gap-2 mb-3 ${paypal ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+                    <div className="grid gap-2 mb-3 sm:grid-cols-3">
                       <Choice
                         checked={payMethod === "bank"}
                         onSelect={() => setPayMethod("bank")}
@@ -330,15 +330,20 @@ export function CartCheckout({ bank, paypal }: { bank: BankDetailsProps | null; 
                         title="Bank transfer now"
                         hint="Upload your transfer slip"
                       />
-                      {paypal && (
-                        <Choice
-                          checked={payMethod === "paypal"}
-                          onSelect={() => setPayMethod("paypal")}
-                          icon={<PaypalMark />}
-                          title="PayPal or card"
-                          hint={paypal.mode === "api" ? "Pay online, confirmed instantly" : "Pay online, then upload the receipt"}
-                        />
-                      )}
+                      <Choice
+                        checked={payMethod === "paypal"}
+                        onSelect={() => setPayMethod("paypal")}
+                        disabled={!paypal}
+                        icon={<PaypalMark />}
+                        title="PayPal or card"
+                        hint={
+                          !paypal
+                            ? "Coming soon"
+                            : paypal.mode === "api"
+                              ? "Pay online, confirmed instantly"
+                              : "Pay online, then upload the receipt"
+                        }
+                      />
                       <Choice
                         checked={payMethod === "later"}
                         onSelect={() => setPayMethod("later")}
@@ -479,21 +484,29 @@ function Choice({
   icon,
   title,
   hint,
+  disabled = false,
 }: {
   checked: boolean;
   onSelect: () => void;
   icon: React.ReactNode;
   title: string;
   hint?: string;
+  disabled?: boolean;
 }) {
   return (
     <button
       type="button"
       role="radio"
       aria-checked={checked}
+      aria-disabled={disabled}
+      disabled={disabled}
       onClick={onSelect}
       className={`flex items-start gap-2 rounded-md border px-3 py-2 text-left transition-colors ${
-        checked ? "border-brand-green bg-brand-green/5 text-brand-green" : "border-gray-200 text-gray-600 hover:border-gray-300"
+        disabled
+          ? "cursor-not-allowed border-dashed border-gray-200 bg-gray-50 text-gray-400"
+          : checked
+            ? "border-brand-green bg-brand-green/5 text-brand-green"
+            : "border-gray-200 text-gray-600 hover:border-gray-300"
       }`}
     >
       <span className="mt-0.5">{icon}</span>

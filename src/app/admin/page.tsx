@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { formatMVR, ORDER_STATUS_LABEL } from "@/lib/format";
 import { isStaffRole } from "@/lib/roles";
 import { expireOverduePayments } from "@/lib/auto-cancel";
+import { getPaypalPublicConfig } from "@/lib/paypal";
 import { Package, Boxes, AlertTriangle, Truck, Receipt, CheckCircle2 } from "lucide-react";
 
 export default async function AdminDashboard({
@@ -45,7 +46,7 @@ function SalesCard({ label, revenue, orderCount }: { label: string; revenue: num
 }
 
 async function AdminDashboardHome({ customFrom, customTo }: { customFrom?: string; customTo?: string }) {
-  const [productCount, inventoryItems, orders, activeOrders] = await Promise.all([
+  const [productCount, inventoryItems, orders, activeOrders, paypal] = await Promise.all([
     prisma.product.count(),
     prisma.inventoryItem.findMany({ include: { product: true } }),
     prisma.order.findMany({
@@ -54,6 +55,7 @@ async function AdminDashboardHome({ customFrom, customTo }: { customFrom?: strin
       include: { user: true },
     }),
     prisma.order.count({ where: { status: { notIn: ["COMPLETE", "CANCELLED"] } } }),
+    getPaypalPublicConfig(),
   ]);
 
   const lowStock = inventoryItems.filter((i) => i.quantityOnHand <= i.lowStockThreshold);
@@ -95,6 +97,23 @@ async function AdminDashboardHome({ customFrom, customTo }: { customFrom?: strin
   return (
     <div className="space-y-6">
       <h1 className="text-xl font-bold text-brand-navy">Dashboard</h1>
+      {!paypal && (
+        <Link
+          href="/admin/settings#paypal"
+          className="flex flex-wrap items-center gap-3 rounded-lg border border-[#ffc439] bg-[#ffc439]/15 px-4 py-3 hover:bg-[#ffc439]/25"
+        >
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#003087] text-sm font-black italic text-white">
+            P
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold text-gray-800">Turn on PayPal &amp; card payments</span>
+            <span className="block text-xs text-gray-600">
+              Customers see &quot;PayPal or card&quot; at checkout as &quot;Coming soon&quot; until you add your PayPal.me name.
+            </span>
+          </span>
+          <span className="rounded-md bg-[#003087] px-3 py-1.5 text-xs font-semibold text-white">Set up PayPal</span>
+        </Link>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {cards.map((c) => (

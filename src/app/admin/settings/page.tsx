@@ -60,7 +60,7 @@ export default async function AdminSettingsPage() {
         />
       </div>
 
-      <div className="bg-white border border-gray-200 rounded-lg p-6">
+      <div id="paypal" className="bg-white border border-gray-200 rounded-lg p-6 scroll-mt-20">
         <h2 className="text-sm font-semibold text-gray-700 mb-1">PayPal &amp; Card Payments</h2>
         <p className="text-xs text-gray-500 mb-4">
           PayPal can&apos;t charge in MVR, so online payments are converted to US dollars at this rate. Paid orders are

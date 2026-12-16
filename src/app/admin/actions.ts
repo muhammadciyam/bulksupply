@@ -17,7 +17,7 @@ import { normalizePhone } from "@/lib/checkout-contact";
 import { isTaxMode, orderTotal } from "@/lib/tax";
 import { getTaxSettings } from "@/lib/cached-data";
 import { PaypalError, refundPaypalCapture } from "@/lib/paypal";
-import { parsePaypalMeName } from "@/lib/paypal-config";
+import { parsePaypalEmail, parsePaypalMeName } from "@/lib/paypal-config";
 import { StockStatus, OrderStatus, Role, AccountStatus, Prisma } from "@prisma/client";
 import {
   isStaffRole,
@@ -815,7 +815,7 @@ export async function updateAppSettings(paymentDeadlineDays: number) {
 
 // MVR per 1 USD used to charge PayPal payments. Returns errors (production hides thrown ones).
 // Also saves the PayPal.me username (empty = turn the PayPal.me option off).
-export async function updatePaypalRate(mvrPerUsd: number, meNameInput = ""): Promise<{ error?: string }> {
+export async function updatePaypalRate(mvrPerUsd: number, meNameInput = "", emailInput = ""): Promise<{ error?: string }> {
   const session = await auth();
   if (!session?.user || session.user.role !== "ADMIN") return { error: "Only admins can change settings." };
   if (!Number.isFinite(mvrPerUsd) || mvrPerUsd < 1 || mvrPerUsd > 100) {
@@ -826,11 +826,16 @@ export async function updatePaypalRate(mvrPerUsd: number, meNameInput = ""): Pro
     paypalMeName = parsePaypalMeName(meNameInput);
     if (!paypalMeName) return { error: "Enter your PayPal.me name, e.g. bulksupply (letters and numbers only)." };
   }
+  let paypalEmail: string | null = null;
+  if (emailInput.trim()) {
+    paypalEmail = parsePaypalEmail(emailInput);
+    if (!paypalEmail) return { error: "Enter the email address of your PayPal account, e.g. you@example.com." };
+  }
   const paypalMvrPerUsd = Math.round(mvrPerUsd * 10000) / 10000;
   await prisma.appSettings.upsert({
     where: { id: "singleton" },
-    create: { id: "singleton", paypalMvrPerUsd, paypalMeName },
-    update: { paypalMvrPerUsd, paypalMeName },
+    create: { id: "singleton", paypalMvrPerUsd, paypalMeName, paypalEmail },
+    update: { paypalMvrPerUsd, paypalMeName, paypalEmail },
   });
   revalidatePath("/admin/settings");
   return {};

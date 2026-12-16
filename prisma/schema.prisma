@@ -350,6 +350,9 @@ model AppSettings {
   paypalMvrPerUsd     Float   @default(15.42)
   // PayPal.me username: without API keys, customers pay at paypal.me/<name> and upload the receipt.
   paypalMeName        String?
+  // PayPal account email: without API keys, customers pay this account on PayPal's
+  // checkout page (amount and order number filled in) and upload the receipt.
+  paypalEmail         String?
 }
 
 model BannerImage {

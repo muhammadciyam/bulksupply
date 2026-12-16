@@ -17,15 +17,18 @@ function apiBase() {
 }
 
 // What the browser needs to offer PayPal, or null when PayPal is off: the full
-// integration when API keys are set, else a PayPal.me link when a name is saved.
+// integration when API keys are set, else a pay link when a PayPal email or
+// PayPal.me name is saved.
 export async function getPaypalPublicConfig(): Promise<PaypalPublicConfig | null> {
   const s = await prisma.appSettings.findUnique({
     where: { id: "singleton" },
-    select: { paypalMvrPerUsd: true, paypalMeName: true },
+    select: { paypalMvrPerUsd: true, paypalMeName: true, paypalEmail: true },
   });
   const mvrPerUsd = s?.paypalMvrPerUsd && s.paypalMvrPerUsd > 0 ? s.paypalMvrPerUsd : 15.42;
   if (paypalConfigured()) return { mode: "api", clientId: process.env.PAYPAL_CLIENT_ID!, mvrPerUsd };
-  if (s?.paypalMeName) return { mode: "link", meName: s.paypalMeName, mvrPerUsd };
+  if (s?.paypalEmail || s?.paypalMeName) {
+    return { mode: "link", email: s.paypalEmail ?? null, meName: s.paypalMeName ?? null, mvrPerUsd };
+  }
   return null;
 }
 

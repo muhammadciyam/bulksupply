@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, ExternalLink, Loader2, ShieldCheck } from "lucide-react";
 import { formatMVR } from "@/lib/format";
-import { paypalMeUrl, usdEstimate, type PaypalPublicConfig } from "@/lib/paypal-config";
+import { paypalPayUrl, usdEstimate, type PaypalPublicConfig } from "@/lib/paypal-config";
 
 export { usdEstimate, type PaypalPublicConfig };
 
@@ -77,18 +77,27 @@ function AmountBox({ amountMvr, mvrPerUsd }: { amountMvr: number; mvrPerUsd: num
   );
 }
 
-// No API keys: send the customer to the shop's PayPal.me page with the amount filled in.
+// No API keys: send the customer to PayPal to pay the shop's account (by email,
+// or its PayPal.me page) with the amount filled in.
 function PayPalMeLink({
   orderNumber,
+  token,
   amountMvr,
   config,
 }: PayProps & { config: Extract<PaypalPublicConfig, { mode: "link" }> }) {
   const usd = usdEstimate(amountMvr, config.mvrPerUsd);
+  // After paying, PayPal sends the customer back to upload the receipt: their
+  // tracking page (guest) or their orders (logged in). Set on click, as the
+  // site's address is only known in the browser.
+  const backPath = orderNumber && token ? `/track/${orderNumber}?t=${encodeURIComponent(token)}` : "/account/orders";
   return (
     <div className="space-y-2">
       <AmountBox amountMvr={amountMvr} mvrPerUsd={config.mvrPerUsd} />
       <a
-        href={paypalMeUrl(config.meName, usd)}
+        href={paypalPayUrl(config, usd, { orderNumber })}
+        onClick={(e) => {
+          e.currentTarget.href = paypalPayUrl(config, usd, { orderNumber, returnUrl: window.location.origin + backPath });
+        }}
         target="_blank"
         rel="noopener noreferrer"
         className="flex w-full items-center justify-center gap-2 rounded-full bg-[#ffc439] px-4 py-3 text-sm font-bold text-[#003087] shadow-sm hover:brightness-95"
@@ -96,10 +105,25 @@ function PayPalMeLink({
         Pay USD {usd.toFixed(2)} with <span className="italic">PayPal</span> <ExternalLink size={14} />
       </a>
       <ol className="list-decimal space-y-0.5 pl-5 text-xs text-gray-600">
-        <li>Pay on PayPal with your PayPal account or a debit / credit card.</li>
-        {orderNumber && (
+        <li>
+          Pay on PayPal with your PayPal account or a debit / credit card
+          {config.email ? <> to <strong>{config.email}</strong></> : null}.
+        </li>
+        {orderNumber && !config.email && (
           <li>
             In the PayPal note, write <strong>Order #{orderNumber}</strong>.
+          </li>
+        )}
+        {config.email && (
+          <li>
+            If the button doesn&apos;t open, use <strong>Send</strong> in the PayPal app or at paypal.com: send{" "}
+            <strong>USD {usd.toFixed(2)}</strong> to <strong>{config.email}</strong>
+            {orderNumber ? (
+              <>
+                {" "}with the note <strong>Order #{orderNumber}</strong>
+              </>
+            ) : null}
+            .
           </li>
         )}
         <li>Take a screenshot of the PayPal receipt and upload it as your payment slip. We confirm it shortly.</li>

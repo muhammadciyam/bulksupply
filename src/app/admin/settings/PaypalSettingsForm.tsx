@@ -6,15 +6,19 @@ import { updatePaypalRate } from "../actions";
 export function PaypalSettingsForm({
   initialRate,
   initialMeName,
+  initialEmail,
   status,
 }: {
   initialRate: number;
   initialMeName: string | null;
+  initialEmail: string | null;
   status: { configured: boolean; live: boolean };
 }) {
   const [rate, setRate] = useState(String(initialRate));
   const [meName, setMeName] = useState(initialMeName ?? "");
   const [savedMe, setSavedMe] = useState(initialMeName ?? "");
+  const [email, setEmail] = useState(initialEmail ?? "");
+  const [savedEmail, setSavedEmail] = useState(initialEmail ?? "");
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
@@ -26,11 +30,12 @@ export function PaypalSettingsForm({
     setError("");
     setSaved(false);
     startTransition(async () => {
-      const res = await updatePaypalRate(Number(rate), meName);
+      const res = await updatePaypalRate(Number(rate), meName, email);
       if (res.error) setError(res.error);
       else {
         setSaved(true);
         setSavedMe(meName.trim());
+        setSavedEmail(email.trim().toLowerCase());
       }
     });
   }
@@ -47,16 +52,36 @@ export function PaypalSettingsForm({
         }`}
       >
         {!status.configured
-          ? savedMe
-            ? "On (PayPal.me link): customers pay at your PayPal.me page and upload the receipt for you to check."
-            : "Off. Enter your PayPal.me name below to turn it on, or add PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET for automatic payments."
+          ? savedEmail
+            ? `On: customers pay ${savedEmail} on PayPal (amount and order number filled in) and upload the receipt for you to check.`
+            : savedMe
+              ? "On (PayPal.me link): customers pay at your PayPal.me page and upload the receipt for you to check."
+              : "Off. Enter your PayPal email below to turn it on, or add PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET for automatic payments."
           : status.live
             ? "Connected (live): customers can pay with PayPal or card."
             : "Connected in sandbox (test) mode: payments are not real. Set PAYPAL_ENV=live with live keys to take real payments."}
       </p>
       {!status.configured && (
         <div>
-          <label className="block text-xs text-gray-500 mb-1">PayPal.me name</label>
+          <label htmlFor="paypal-email" className="block text-xs text-gray-500 mb-1">
+            PayPal email
+          </label>
+          <input
+            id="paypal-email"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="you@example.com"
+            className="w-full max-w-sm border border-gray-300 rounded px-3 py-2 bg-gray-50 text-sm"
+          />
+          <p className="mt-1 text-[11px] text-gray-400">
+            The email of the PayPal account that receives the money. Leave empty to hide PayPal at checkout.
+          </p>
+        </div>
+      )}
+      {!status.configured && !email.trim() && (
+        <div>
+          <label className="block text-xs text-gray-500 mb-1">Or a PayPal.me name</label>
           <div className="flex items-center rounded border border-gray-300 bg-gray-50 text-sm">
             <span className="pl-3 text-gray-400">paypal.me/</span>
             <input
@@ -67,7 +92,7 @@ export function PaypalSettingsForm({
             />
           </div>
           <p className="mt-1 text-[11px] text-gray-400">
-            Create one free at paypal.me. Leave empty to hide PayPal at checkout.
+            Used only when no PayPal email is set. Create one free at paypal.me.
           </p>
         </div>
       )}
@@ -84,7 +109,7 @@ export function PaypalSettingsForm({
         <p className="mt-1 text-[11px] text-gray-400">An MVR 1,000 order is charged USD {example} on PayPal.</p>
       </div>
       {error && <p className="text-sm text-brand-red">{error}</p>}
-      {saved && <p className="text-sm text-brand-green">Rate saved.</p>}
+      {saved && <p className="text-sm text-brand-green">PayPal settings saved.</p>}
       <button
         type="submit"
         disabled={pending}
